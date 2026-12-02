@@ -65,7 +65,20 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 @media (prefers-color-scheme:dark){.seg button.on{background:#636366}}
 
 /* accounts */
-.hint{font-size:13px;color:var(--sec);margin:0 4px 8px}
+.hint{font-size:13px;color:var(--sec);margin:0 4px 8px;display:flex;align-items:center;gap:4px}
+.hint span{flex:1}
+.hint .ib{width:32px;height:32px}.hint .ib svg{width:19px;height:19px}
+.hint .ib.on{background:var(--fill)}
+.aq{width:100%;height:40px;border-radius:10px;border:0;background:var(--fill);padding:0 12px;font-size:16px;outline:none;margin-bottom:8px}
+.remind{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:14px;padding:10px 12px 10px 8px;margin-top:6px;font-size:14px;line-height:1.35}
+.remind .dot{width:8px;height:8px;border-radius:4px;background:var(--orange);flex:none}
+.remind div{flex:1}.remind small{color:var(--sec)}
+.remind button{color:var(--blue);font-weight:600;font-size:14px;padding:6px}
+.remind button.l{color:var(--sec);font-weight:400}
+.ord .row{padding:6px 8px 6px 16px}
+.ord .mv{width:40px;height:36px;border-radius:8px;color:var(--blue);font-size:18px}
+.ord .mv:disabled{color:var(--sep)}
+.ord .mv:active{background:var(--fill)}
 .accts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .ac{position:relative;padding:9px 12px;border-radius:12px;background:var(--card);font-size:15px;line-height:1.25;text-align:right;min-width:0}
 .ac .nm{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -133,6 +146,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
     <button class="ib" id="bBal" aria-label="الأرصدة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></button>
   </div>
 
+  <div class="remind hidden" id="remind"><span class="dot"></span><div id="remindT"></div><button class="l" id="remindL">لاحقًا</button><button id="remindB">نسخة الآن</button></div>
   <div class="hero" id="hero">
     <div class="sign" id="sign"><button class="m on" data-s="-1">−</button><button class="p" data-s="1">+</button></div>
     <label class="when" id="when"><span id="whenT">الآن</span><input type="datetime-local" id="whenI"></label>
@@ -147,7 +161,11 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
     <button data-m="xfer">تحويل</button>
     <button data-m="both">خصم من اثنين</button>
   </div>
-  <div class="hint" id="hint"></div>
+  <div class="hint"><span id="hint"></span>
+    <button class="ib" id="bAccQ" aria-label="بحث عن وعاء"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg></button>
+    <button class="ib" id="bOrd" aria-label="ترتيب الأوعية"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg></button>
+  </div>
+  <input class="aq hidden" id="accQ" type="search" placeholder="ابحث عن وعاء بالاسم" autocomplete="off" enterkeyhint="search">
   <div class="accts" id="accts"></div>
 
   <div class="note"><input id="note" placeholder="ملاحظة (اختياري)" list="notes" autocomplete="off" enterkeyhint="done"></div>
@@ -190,11 +208,17 @@ function allAccounts(){
   const set=new Set(S.accounts);for(const t of S.tx)set.add(t.acc);
   return [...set].filter(Boolean);
 }
-function ranked(){ // most-used recently first
+function byUsage(){ // most-used (recent use counts more)
   const score={};const n=S.tx.length;
   S.tx.forEach((t,i)=>{score[t.acc]=(score[t.acc]||0)+1+ (i>n-60?3:0)});
   return allAccounts().sort((a,b)=>(score[b]||0)-(score[a]||0));
 }
+function ranked(){ // manual order if set, new accounts appended by usage
+  if(!Array.isArray(S.order))return byUsage();
+  const all=new Set(allAccounts());const o=S.order.filter(a=>all.has(a));
+  return o.concat(byUsage().filter(a=>!o.includes(a)));
+}
+const norm=s=>String(s).replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[\u064B-\u0652]/g,'').toLowerCase();
 function label(acc){ // short label for chips
   for(const g of S.groups)for(const it of g.items)if(it.acc===acc&&it.label)return it.label;
   return acc;
@@ -233,8 +257,9 @@ function need(){return mode==='one'?1:2}
 function validate(){$('save').disabled=!(amount()>0&&sel.length===need())}
 
 function renderAccts(){
-  const bal=balances(),list=ranked();
-  const N=12;const show=showAll||list.length<=N+2?list:list.slice(0,N);
+  const bal=balances(),q=norm($('accQ').value.trim());
+  let list=ranked();if(q)list=list.filter(a=>norm(a).includes(q)||norm(label(a)).includes(q)||norm(groupOf(a)).includes(q));
+  const N=12;const show=q||showAll||list.length<=N+2?list.slice():list.slice(0,N);
   for(const s of sel)if(!show.includes(s))show.push(s);
   let h='';
   for(const acc of show){
@@ -246,6 +271,7 @@ function renderAccts(){
     }
     h+=`<button class="${cls}" data-a="${esc(acc)}">${tag?`<span class="tag">${tag}</span>`:''}<span class="nm">${esc(label(acc))}</span><small><i>${esc(groupOf(acc))}</i><b>${fmt(bal[acc]||0)}</b></small></button>`;
   }
+  if(q&&!list.length)h+=`<div class="hint" style="grid-column:1/-1;padding:6px 0">لا يوجد وعاء بهذا الاسم</div>`;
   if(list.length>show.length)h+=`<button class="ac more" data-more="1">+${list.length-show.length} أخرى</button>`;
   else if(showAll&&list.length>N+2)h+=`<button class="ac more" data-more="0">أقل</button>`;
   h+=`<button class="ac more" data-new="1">＋ وعاء</button>`;
@@ -261,6 +287,7 @@ $('accts').onclick=e=>{
   if(i>=0)sel.splice(i,1);
   else if(mode==='one')sel=[a];
   else{ if(sel.length>=2)sel=[sel[0]]; sel.push(a); }
+  if($('accQ').value){$('accQ').value='';$('accQ').classList.add('hidden');$('bAccQ').classList.remove('on')}
   renderAccts();renderFlow();
   if(sel.length===need()&&!amount())inp.focus();
 };
@@ -332,7 +359,7 @@ function renderNotes(){
   const c={};for(const t of S.tx.slice(-400))if(t.n)c[t.n.trim()]=(c[t.n.trim()]||0)+1;
   $('notes').innerHTML=Object.keys(c).sort((a,b)=>c[b]-c[a]).slice(0,40).map(n=>`<option value="${esc(n)}">`).join('');
 }
-function renderAll(){renderAmt();renderAccts();renderList();renderNotes()}
+function renderAll(){renderAmt();renderAccts();renderList();renderNotes();renderRemind()}
 
 /* ============ sheets ============ */
 function openSheet(h){$('sheetC').innerHTML=h;$('scrim').classList.add('on');$('sheet').classList.add('on')}
@@ -341,8 +368,12 @@ $('scrim').onclick=closeSheet;
 $('sheetC').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if(!b)return;const x=b.dataset.x;
   if(x==='close')closeSheet();
   else if(x==='del')del(b.dataset.id);
-  else if(x==='exp'){closeSheet();exportXlsx()}
-  else if(x==='csv'){closeSheet();exportCsv()}
+  else if(x==='exp'){closeSheet();backup(exportXlsx)}
+  else if(x==='csv'){closeSheet();backup(exportCsv)}
+  else if(x==='ord')openOrder();
+  else if(x==='omode'){S.order=b.dataset.m==='auto'?null:byUsage();persist();renderAccts();openOrder()}
+  else if(x==='oreset'){S.order=byUsage();persist();renderAccts();openOrder();toast('رُتّبت حسب الأكثر استخدامًا')}
+  else if(x==='mv'){moveAcc(+b.dataset.i,+b.dataset.d)}
   else if(x==='imp'){closeSheet();$('file').click()}
   else if(x==='acc')openAcc(b.dataset.a);
   else if(x==='grp'){for(const c of b.parentNode.children)c.classList.toggle('sel',c===b)}
@@ -400,7 +431,7 @@ function renameAcc(acc){
   for(const t of S.tx)if(t.acc===acc)t.acc=n;
   for(const g of S.groups){for(const it of g.items)if(it.acc===acc){it.acc=n;it.label=n}
     const seen=new Set();g.items=g.items.filter(it=>!seen.has(it.acc)&&seen.add(it.acc))}
-  S.accounts=[...new Set(S.accounts.map(a=>a===acc?n:a))];sel=sel.map(a=>a===acc?n:a);
+  S.accounts=[...new Set(S.accounts.map(a=>a===acc?n:a))];sel=sel.map(a=>a===acc?n:a);if(S.order)S.order=[...new Set(S.order.map(a=>a===acc?n:a))];
   persist();renderAll();openAcc(n);
 }
 function removeAcc(acc){
@@ -408,7 +439,7 @@ function removeAcc(acc){
   if(c){alert(`لا يمكن حذف وعاء عليه ${c} حركة. احذف حركاته أولًا أو غيّر اسمه.`);return}
   if(!confirm('حذف «'+label(acc)+'»؟'))return;
   S.accounts=S.accounts.filter(a=>a!==acc);for(const g of S.groups)g.items=g.items.filter(it=>it.acc!==acc);
-  sel=sel.filter(a=>a!==acc);persist();closeSheet();renderAll();
+  sel=sel.filter(a=>a!==acc);if(S.order)S.order=S.order.filter(a=>a!==acc);persist();closeSheet();renderAll();
 }
 /* all transactions + search */
 function openAll(){
@@ -425,8 +456,9 @@ function openAll(){
 $('bAll').onclick=openAll;
 $('sheetC').addEventListener('click',e=>{const r=e.target.closest('[data-x="tx"]');if(r)openTx(r.dataset.id)});
 $('bMenu').onclick=()=>openSheet(`<h2>القائمة<button data-x="close">تم</button></h2>
-  <div class="list"><button class="act" data-x="exp">تنزيل ملف Excel</button><button class="act" data-x="csv">تنزيل CSV</button><button class="act" data-x="imp">استيراد ملف Numbers / Excel / CSV</button></div>
-  <div class="foot">بياناتك محفوظة على هذا الجهاز فقط ولا تُرسل لأي مكان. صدّر نسخة بين فترة وأخرى للاحتياط.<br>الاستيراد يستبدل البيانات الحالية بمحتوى الملف.</div>
+  <div class="list"><button class="act" data-x="exp">تنزيل ملف Excel (نسخة اليوم)</button><button class="act" data-x="csv">تنزيل CSV</button><button class="act" data-x="imp">استيراد ملف Numbers / Excel / CSV</button></div>
+  <div class="foot">آخر نسخة احتياطية: <b>${S.lastExport?fmtDay(S.lastExport):'لا توجد بعد'}</b><br>اسم الملف يحمل تاريخ اليوم، مثل ${'SalehExpenses-'+localISO(new Date()).slice(0,10)+'.xlsx'}<br>بياناتك محفوظة على هذا الجهاز فقط ولا تُرسل لأي مكان. الاستيراد يستبدل البيانات الحالية بمحتوى الملف.</div>
+  <div class="list" style="margin-top:16px"><button class="act" data-x="ord">ترتيب الأوعية</button></div>
   <div class="list" style="margin-top:16px"><button class="act d" data-x="wipe">مسح كل البيانات من هذا الجهاز</button></div>`);
 
 /* toast */
@@ -507,17 +539,17 @@ function exportXlsx(){
    {name:'xl/worksheets/sheet2.xml',data:sheet(tr,[18,12,30,34])},
   ];
   files.push({name:'xl/sharedStrings.xml',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="${W}spreadsheetml/2006/main" count="${ss.length}" uniqueCount="${ss.length}">${ss.map(s=>`<si><t xml:space="preserve">${xe(s)}</t></si>`).join('')}</sst>`});
-  download(zip(files),`SalehExpenses-${localISO(new Date()).slice(0,10)}.xlsx`);
+  return download(zip(files),`SalehExpenses-${localISO(new Date()).slice(0,10)}.xlsx`);
 }
 function exportCsv(){
   const q=s=>/[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
   const L=['التاريخ,المبلغ,الوعاء,ملاحظة',...S.tx.map(t=>[t.d.replace('T',' '),r2(t.a),q(t.acc),q(t.n||'')].join(','))];
-  download(new Blob(['﻿'+L.join('\n')],{type:'text/csv'}),`SalehExpenses-${localISO(new Date()).slice(0,10)}.csv`);
+  return download(new Blob(['﻿'+L.join('\n')],{type:'text/csv'}),`SalehExpenses-${localISO(new Date()).slice(0,10)}.csv`);
 }
 async function download(blob,name){
   const f=new File([blob],name,{type:blob.type});
-  if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
-  const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
+  if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});return true}catch(e){if(e.name==='AbortError')return false}}
+  const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);return true;
 }
 
 /* ============ import ============ */
@@ -526,7 +558,7 @@ $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
     if(!res.tx.length)throw new Error('لم أجد حركات (أعمدة: التاريخ، المبلغ، الوعاء، ملاحظة)');
     const b={};for(const t of res.tx)b[t.acc]=(b[t.acc]||0)+t.a;
     if(!confirm(`وجدت ${res.tx.length} حركة في ${Object.keys(b).length} حساب.\nسيتم استبدال بيانات هذا الجهاز بها. متابعة؟`))return;
-    S={tx:res.tx,accounts:[],groups:res.groups||[]};persist();renderAll();toast('تم الاستيراد ✓');
+    S={tx:res.tx,accounts:[],groups:res.groups||[],lastExport:Date.now()};persist();renderAll();toast('تم الاستيراد ✓');
   }catch(err){alert('تعذّر الاستيراد: '+err.message)}
 };
 function excelDate(v){ // serial -> local ISO
@@ -658,7 +690,37 @@ async function parseNumbers(buf){
 
 
 /* ============ boot ============ */
-renderWhen();renderAll();
+/* ============ backup reminder ============ */
+const DAY=86400000;
+const fmtDay=ms=>{const d=new Date(ms);return d.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn',{weekday:'long',day:'numeric',month:'long'})};
+async function backup(fn){const ok=await fn();if(ok){S.lastExport=Date.now();S.snooze=0;persist();renderRemind();toast('حُفظت نسخة اليوم ✓')}}
+function renderRemind(){
+  const now=Date.now(),last=S.lastExport||0;
+  const due=S.tx.length&&now-last>=7*DAY&&now>(S.snooze||0);
+  $('remind').classList.toggle('hidden',!due);if(!due)return;
+  const d=Math.floor((now-last)/DAY);
+  $('remindT').innerHTML=last?`مرّ ${d} ${d<=10?'أيام':'يومًا'} على آخر نسخة احتياطية<br><small>${fmtDay(last)}</small>`:'لم تحفظ نسخة احتياطية بعد<br><small>صدّر ملف Excel لتحفظ بياناتك</small>';
+}
+$('remindB').onclick=()=>backup(exportXlsx);
+$('remindL').onclick=()=>{S.snooze=Date.now()+DAY;persist();renderRemind()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)renderRemind()});
+
+/* ============ account search & order ============ */
+$('bAccQ').onclick=()=>{const q=$('accQ'),on=q.classList.toggle('hidden');$('bAccQ').classList.toggle('on',!on);
+  if(!on)q.focus();else{q.value='';renderAccts()}};
+$('accQ').addEventListener('input',renderAccts);
+$('bOrd').onclick=()=>openOrder();
+function openOrder(){
+  const manual=Array.isArray(S.order);const list=ranked();
+  openSheet(`<h2>ترتيب الأوعية<button data-x="close">تم</button></h2>
+   <div class="seg" style="margin-top:0"><button data-x="omode" data-m="auto" class="${manual?'':'on'}">تلقائي</button><button data-x="omode" data-m="manual" class="${manual?'on':''}">يدوي</button></div>
+   <div class="foot" style="margin-top:0">${manual?'رتّبها بالأسهم كما تحب. الأوعية الجديدة تُضاف في الآخر.':'تلقائي: الأكثر استخدامًا أولًا، ويتحدّث الترتيب مع كل إدخال.'}</div>
+   <div class="list ord">${list.map((a,i)=>`<div class="row"><div class="t"><div>${esc(label(a))}</div>${groupOf(a)?`<div class="s">${esc(groupOf(a))}</div>`:''}</div>${manual?`<button class="mv" data-x="mv" data-i="${i}" data-d="-1" ${i?'':'disabled'} aria-label="أعلى">↑</button><button class="mv" data-x="mv" data-i="${i}" data-d="1" ${i<list.length-1?'':'disabled'} aria-label="أسفل">↓</button>`:''}</div>`).join('')}</div>
+   ${manual?'<div class="list" style="margin-top:16px"><button class="act" data-x="oreset">إعادة الترتيب حسب الأكثر استخدامًا</button></div>':''}`);
+}
+function moveAcc(i,d){const o=ranked();const j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];S.order=o;persist();renderAccts();
+  const y=$('sheet').scrollTop;openOrder();$('sheet').scrollTop=y}
+renderWhen();renderAll();renderRemind();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
