@@ -230,7 +230,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v18';
+const REV=KEY+'.rev',VER='v19';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -742,15 +742,18 @@ let tT;function toast(msg,undo){$('toastT').textContent=msg;$('toastB').classLis
 /* ============ ZIP (store write / inflate read) ============ */
 const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
 function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
-function zip(files,raw){ // [{name,data:string}] -> Blob (or Uint8Array when raw)
+async function deflate(d){ // raw DEFLATE via the browser (iOS 16.4+); null if unavailable
+  try{if(!window.CompressionStream)return null;return new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer())}catch(e){return null}}
+async function zip(files,raw){ // [{name,data:string}] -> Blob (or Uint8Array when raw); compressed when possible
   const enc=new TextEncoder(),parts=[],cd=[];let off=0;
   for(const f of files){const nm=enc.encode(f.name),d=enc.encode(f.data),c=crc32(d);
-    const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);
-    h.setUint16(10,0,true);h.setUint16(12,0x21,true);h.setUint32(14,c,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nm.length,true);
-    parts.push(new Uint8Array(h.buffer),nm,d);
-    const e=new DataView(new ArrayBuffer(46));e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);e.setUint16(6,20,true);e.setUint16(8,0x0800,true);
-    e.setUint16(12,0,true);e.setUint16(14,0x21,true);e.setUint32(16,c,true);e.setUint32(20,d.length,true);e.setUint32(24,d.length,true);e.setUint16(28,nm.length,true);e.setUint32(42,off,true);
-    cd.push(new Uint8Array(e.buffer),nm);off+=30+nm.length+d.length}
+    const z=await deflate(d),m=z&&z.length<d.length?8:0,body=m?z:d;
+    const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,m,true);
+    h.setUint16(10,0,true);h.setUint16(12,0x21,true);h.setUint32(14,c,true);h.setUint32(18,body.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nm.length,true);
+    parts.push(new Uint8Array(h.buffer),nm,body);
+    const e=new DataView(new ArrayBuffer(46));e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);e.setUint16(6,20,true);e.setUint16(8,0x0800,true);e.setUint16(10,m,true);
+    e.setUint16(12,0,true);e.setUint16(14,0x21,true);e.setUint32(16,c,true);e.setUint32(20,body.length,true);e.setUint32(24,d.length,true);e.setUint16(28,nm.length,true);e.setUint32(42,off,true);
+    cd.push(new Uint8Array(e.buffer),nm);off+=30+nm.length+body.length}
   const cdl=cd.reduce((s,x)=>s+x.length,0);const z=new DataView(new ArrayBuffer(22));z.setUint32(0,0x06054b50,true);z.setUint16(8,files.length,true);z.setUint16(10,files.length,true);
   z.setUint32(12,cdl,true);z.setUint32(16,off,true);
   const all=[...parts,...cd,new Uint8Array(z.buffer)];
@@ -777,7 +780,7 @@ const colL=i=>String.fromCharCode(65+i);
 function serial(iso){const [d,t='00:00']=iso.split('T');const [Y,M,D]=d.split('-').map(Number);const [h,m]=t.split(':').map(Number);
   return (Date.UTC(Y,M-1,D,h,m)/86400000)+25569}
 const fileName=()=>`${(UI.fname||'SalehExpenses').replace(/[\\/:*?"<>|]/g,'')}-${localISO(new Date()).slice(0,10)}.xlsx`;
-function exportXlsx(raw){
+async function exportXlsx(raw){
   const ss=[],ssi=new Map();const si=s=>{s=String(s);if(!ssi.has(s)){ssi.set(s,ss.length);ss.push(s)}return ssi.get(s)};
   // styles: 0 default,1 date,2 number,3 bold,4 bold number,5 title
   const cell=(r,c,v,st=0,f)=>{const ref=colL(c)+r;const s=st?` s="${st}"`:'';
@@ -821,7 +824,7 @@ function exportXlsx(raw){
   ];
   files.push({name:'xl/sharedStrings.xml',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="${W}spreadsheetml/2006/main" count="${ss.length}" uniqueCount="${ss.length}">${ss.map(s=>`<si><t xml:space="preserve">${xe(s)}</t></si>`).join('')}</sst>`});
   if(raw)return zip(files,true);
-  return download(zip(files),fileName());
+  return download(await zip(files),fileName());
 }
 function exportCsv(){
   const q=s=>/[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
@@ -1002,12 +1005,17 @@ const fmtDay=ms=>{const d=new Date(ms);return d.toLocaleDateString('ar-SA-u-ca-g
 function backupNow(){if(UI.bkMode==='sc')return shortcutBackup();return backup(exportXlsx)}
 function openURL(u){location.href=u}
 function shortcutBackup(){
-  sync();const bytes=exportXlsx(true);let bin='';for(let i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));
-  const b64=btoa(bin),name=fileName(),sc=UI.bkName||'حفظ المصروفات';
+  sync();const name=fileName(),sc=UI.bkName||'حفظ المصروفات';
+  const b64p=exportXlsx(true).then(bytes=>{let bin='';for(let i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(bin)});
   const go=()=>{S.lastExport=Date.now();S.snooze=0;persist();renderRemind();
     openURL('shortcuts://run-shortcut?name='+encodeURIComponent(sc)+'&input=text&text='+encodeURIComponent(name))};
   if(!navigator.clipboard||!navigator.clipboard.writeText){alert('النسخ للحافظة غير متاح هنا، سيُستخدم الحفظ العادي.');return backup(exportXlsx)}
-  navigator.clipboard.writeText(b64).then(go,()=>{alert('تعذّر النسخ للحافظة، سيُستخدم الحفظ العادي.');backup(exportXlsx)});
+  const fail=()=>{alert('تعذّر النسخ للحافظة، سيُستخدم الحفظ العادي.');backup(exportXlsx)};
+  // Safari: pass a promise to ClipboardItem so the copy stays inside the tap
+  if(window.ClipboardItem&&navigator.clipboard.write){
+    let item;try{item=new ClipboardItem({'text/plain':b64p.then(t=>new Blob([t],{type:'text/plain'}))})}catch(e){item=null}
+    if(item){navigator.clipboard.write([item]).then(go,()=>b64p.then(t=>navigator.clipboard.writeText(t)).then(go,fail));return}}
+  b64p.then(t=>navigator.clipboard.writeText(t)).then(go,fail);
 }
 async function backup(fn){sync();const ok=await fn();sync();if(ok){S.lastExport=Date.now();S.snooze=0;persist();renderRemind();toast('حُفظت نسخة اليوم ✓')}}
 const dayKey=ms=>localISO(new Date(ms)).slice(0,10);
