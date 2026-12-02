@@ -185,7 +185,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
   <div class="seg" id="seg">
     <button data-m="one" class="on">حساب واحد</button>
     <button data-m="xfer">تحويل</button>
-    <button data-m="both">خصم من اثنين</button>
+    <button data-m="both">حسابان معًا</button>
   </div>
   <div class="hint"><span id="hint"></span>
     <button class="ib" id="bAccQ" aria-label="بحث عن وعاء"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg></button>
@@ -212,7 +212,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v11';
+const REV=KEY+'.rev',VER='v12';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -287,11 +287,11 @@ function amount(){const v=parseFloat(inp.value.replace(/[٠-٩]/g,d=>'٠١٢٣٤
 function renderAmt(){
   const raw=inp.value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫,]/g,'.');
   const el=$('amt');$('clr').classList.toggle('hidden',!inp.value);
-  el.className='amt '+(mode==='xfer'?'xfer':mode==='both'?'neg':sign<0?'neg':'pos');
+  el.className='amt '+(mode==='xfer'?'xfer':sign<0?'neg':'pos');
   if(!raw){el.innerHTML='<span class="ph">0</span>';}
   else{
     const [i,f]=raw.split('.');const ii=(parseInt(i||'0',10)||0).toLocaleString('en-US');
-    const pre=mode==='one'?(sign<0?'−':'+'):mode==='both'?'−':'';
+    const pre=mode==='xfer'?'':(sign<0?'−':'+');
     el.textContent=pre+ii+(f!==undefined?'.'+f:'');
   }
   renderFlow();
@@ -302,7 +302,7 @@ function renderFlow(){
   const A=fmt(a);
   if(mode==='one')f.innerHTML=`${sign<0?'خصم':'إضافة'} ${A} ${sign<0?'من':'إلى'} <b>${esc(label(sel[0]))}</b>`;
   else if(mode==='xfer')f.innerHTML=`<b>${esc(label(sel[0]))}</b> ← ${A}${sel[1]?' ← <b>'+esc(label(sel[1]))+'</b>':''}`.replace(/←/g,'&larr;');
-  else f.innerHTML=`خصم ${A} من <b>${esc(label(sel[0]))}</b>${sel[1]?' و <b>'+esc(label(sel[1]))+'</b>':''}`;
+  else f.innerHTML=`${sign<0?'خصم':'إضافة'} ${A} ${sign<0?'من':'إلى'} كلٍّ من <b>${esc(label(sel[0]))}</b>${sel[1]?' و <b>'+esc(label(sel[1]))+'</b>':''}`;
 }
 function need(){return mode==='one'?1:2}
 function validate(){$('save').disabled=!(amount()>0&&sel.length===need())}
@@ -317,7 +317,7 @@ function renderAccts(){
     const i=sel.indexOf(acc);let cls='ac',tag='';
     if(i>=0){cls+=' sel';
       if(mode==='xfer'){cls+=i===0?' minus':' plus';tag=i===0?'من':'إلى'}
-      else if(mode==='both'){cls+=' minus';tag=String(i+1)}
+      else if(mode==='both'){cls+=sign<0?' minus':' plus';tag=String(i+1)}
       else cls+=sign<0?' minus':' plus';
     }
     h+=`<button class="${cls}" data-a="${esc(acc)}">${tag?`<span class="tag">${tag}</span>`:''}<span class="nm">${esc(label(acc))}</span><small><i>${esc(groupOf(acc))}</i><b>${fmt(bal[acc]||0)}</b></small></button>`;
@@ -328,7 +328,7 @@ function renderAccts(){
   h+=`<button class="ac more" data-new="1">＋ وعاء</button>`;
   $('accts').innerHTML=h;
   renderQuick();
-  $('hint').textContent=mode==='one'?'اختر الحساب':mode==='xfer'?'اختر الحساب المحوَّل منه ثم المحوَّل إليه':'اختر الحسابين';
+  $('hint').textContent=mode==='one'?'اختر الحساب':mode==='xfer'?'اختر الحساب المحوَّل منه ثم المحوَّل إليه':(sign<0?'اختر الحسابين (خصم من الاثنين)':'اختر الحسابين (إضافة للاثنين)');
   validate();
 }
 $('accts').onclick=e=>{
@@ -345,14 +345,14 @@ $('accts').onclick=e=>{
 };
 $('seg').onclick=e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.m;
   for(const x of $('seg').children)x.classList.toggle('on',x===b);
-  $('sign').classList.toggle('hidden',mode!=='one');
+  $('sign').classList.toggle('hidden',mode==='xfer');
   if(mode==='one')sel=sel.slice(0,1);
   renderAmt();renderAccts();};
 $('sign').onclick=e=>{const b=e.target.closest('button');if(!b)return;sign=+b.dataset.s;
   for(const x of $('sign').children)x.classList.toggle('on',x===b);renderAmt();renderAccts();};
 inp.addEventListener('input',()=>{
   let v=inp.value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫,]/g,'.');
-  if(/^[-−]/.test(v)&&mode==='one'){sign=-1;for(const x of $('sign').children)x.classList.toggle('on',x.dataset.s==='-1')}
+  if(/^[-−]/.test(v)&&mode!=='xfer'){sign=-1;for(const x of $('sign').children)x.classList.toggle('on',x.dataset.s==='-1')}
   v=v.replace(/[^\d.]/g,'');const p=v.indexOf('.');if(p>=0)v=v.slice(0,p+1)+v.slice(p+1).replace(/\./g,'').slice(0,2);
   if(v!==inp.value)inp.value=v;renderAmt();validate();
 });
@@ -361,7 +361,7 @@ inp.addEventListener('keydown',e=>{toEnd();if(e.key==='Enter'){inp.blur();if(!$(
 function toEnd(){const n=inp.value.length;try{if(inp.selectionStart!==n||inp.selectionEnd!==n)inp.setSelectionRange(n,n)}catch(e){}}
 for(const ev of ['focus','click','touchend','select'])inp.addEventListener(ev,()=>setTimeout(toEnd,0));
 /* while typing, shrink the amount box so vessels stay visible above the keyboard */
-inp.addEventListener('focus',()=>document.body.classList.add('compact'));
+for(const ev of ['focus','input','pointerdown'])inp.addEventListener(ev,()=>document.body.classList.add('compact'));
 inp.addEventListener('blur',()=>setTimeout(()=>{if(!inp.value&&document.activeElement!==inp)document.body.classList.remove('compact')},400));
 document.addEventListener('selectionchange',()=>{if(document.activeElement===inp)toEnd()});
 $('clr').onclick=e=>{e.stopPropagation();inp.value='';renderAmt();validate();inp.focus()};
@@ -383,7 +383,7 @@ function save(){
   const g=mode==='one'?undefined:uid();let rows;
   if(mode==='one')rows=[{acc:sel[0],a:sign*a}];
   else if(mode==='xfer')rows=[{acc:sel[0],a:-a},{acc:sel[1],a:a}];
-  else rows=[{acc:sel[0],a:-a},{acc:sel[1],a:-a}];
+  else rows=[{acc:sel[0],a:sign*a},{acc:sel[1],a:sign*a}];
   const add=rows.map(r=>({id:uid(),d,a:r2(r.a),acc:r.acc,n:n||(mode==='xfer'?'تحويل':''),...(g?{g}:{})}));
   S.tx.push(...add);persist();lastBatch={add};
   inp.value='';$('note').value='';when=null;$('whenI').value='';renderWhen();
@@ -480,7 +480,7 @@ function openTx(id){
   const t=S.tx.find(x=>x.id===id);if(!t)return;
   const pair=t.g?S.tx.filter(x=>x.g===t.g):[t];
   openSheet(`<h2>الحركة<button data-x="close">تم</button></h2><div class="list">${pair.map(x=>rowHTML(x).replace('class="row"','class="row" style="pointer-events:none"')).join('')}</div>
-  ${pair.length>1?'<div class="foot">هذه حركة مرتبطة (تحويل/خصم مزدوج) وسيُحذف طرفاها معًا.</div>':''}
+  ${pair.length>1?'<div class="foot">هذه حركة مرتبطة (تحويل/حسابان معًا) وسيُحذف طرفاها معًا.</div>':''}
   <div class="list" style="margin-top:16px"><button class="act" data-x="edit" data-id="${id}">تعديل${pair.length>1?' الحركتين':' الحركة'}</button><button class="act d" data-x="del" data-id="${id}">حذف${pair.length>1?' الحركتين':' الحركة'}</button></div>`);
 }
 /* edit transaction (and its linked leg) */
