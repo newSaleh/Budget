@@ -228,7 +228,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v14';
+const REV=KEY+'.rev',VER='v15';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -328,7 +328,7 @@ function validate(){$('save').disabled=!(amount()>0&&sel.length===need())}
 function renderAccts(){
   const bal=balances(),q=norm($('accQ').value.trim());
   let list=ranked();if(q)list=list.filter(a=>norm(a).includes(q)||norm(label(a)).includes(q)||norm(groupOf(a)).includes(q));
-  const N=12;const show=q||showAll||list.length<=N+2?list.slice():list.slice(0,N);
+  const N=6;const show=q||showAll||list.length<=N?list.slice():list.slice(0,N);
   for(const s of sel)if(!show.includes(s))show.push(s);
   let h='';
   for(const acc of show){
@@ -345,7 +345,7 @@ function renderAccts(){
   }
   if(q&&!list.length&&!h.includes('data-x-arch'))h+=`<div class="hint" style="grid-column:1/-1;padding:6px 0">لا يوجد وعاء بهذا الاسم</div>`;
   if(list.length>show.length)h+=`<button class="ac more" data-more="1">+${list.length-show.length} أخرى</button>`;
-  else if(showAll&&list.length>N+2)h+=`<button class="ac more" data-more="0">أقل</button>`;
+  else if(showAll&&list.length>N)h+=`<button class="ac more" data-more="0">أقل</button>`;
   h+=`<button class="ac more" data-new="1">＋ وعاء</button>`;
   $('accts').innerHTML=h;
   renderQuick();
@@ -409,7 +409,7 @@ function save(){
   const add=rows.map(r=>({id:uid(),d,a:r2(r.a),acc:r.acc,n:n||(mode==='xfer'?'تحويل':''),...(g?{g}:{})}));
   S.tx.push(...add);persist();lastBatch={add};
   inp.value='';$('note').value='';when=null;$('whenI').value='';renderWhen();
-  sel=[];sign=-1;for(const x of $('sign').children)x.classList.toggle('on',x.dataset.s==='-1');
+  sel=[];sign=-1;showAll=false;for(const x of $('sign').children)x.classList.toggle('on',x.dataset.s==='-1');
   if(navigator.vibrate)navigator.vibrate(10);document.body.classList.remove('compact');
   renderAll();toast('تم الحفظ ✓',()=>{const ids=new Set(add.map(x=>x.id));S.tx=S.tx.filter(t=>!ids.has(t.id));persist();renderAll()});
 }
