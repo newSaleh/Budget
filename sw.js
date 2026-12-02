@@ -1,5 +1,5 @@
-const C='budget-v20';
-const FILES=['./','index.html','manifest.webmanifest','app-icon-180.png','app-icon-512.png','app-icon-32.png','app-icon.svg','readex-arabic.woff2'];
+const C='budget-v21';
+const FILES=['./','index.html','manifest.webmanifest','wallet-180.png','wallet-512.png','wallet-32.png','wallet.svg','readex-arabic.woff2'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 // network-first for the page (so updates arrive), cache fallback offline
