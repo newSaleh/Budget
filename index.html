@@ -161,7 +161,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 <div class="scrim" id="scrim"></div>
 <div class="sheet" id="sheet"><div class="grab"></div><div id="sheetC"></div></div>
 <div class="toast" id="toast"><span id="toastT"></span><button id="toastB">تراجع</button></div>
-<input type="file" id="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" class="hidden">
+<input type="file" id="file" accept=".numbers,.xlsx,.csv,application/vnd.apple.numbers,application/x-iwork-numbers-sffnumbers,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" class="hidden">
 
 <script>
 "use strict";
@@ -324,7 +324,7 @@ function renderList(){
   const L=S.tx.slice(-40).reverse();
   $('cnt').textContent=S.tx.length?'· '+S.tx.length.toLocaleString('en-US'):'';$('bAll').classList.toggle('hidden',!S.tx.length);
   $('list').innerHTML=L.length?L.map(t=>rowHTML(t)).join(''):
-   `<div class="empty">لا توجد حركات بعد.<br>استورد ملفك (Excel) لتبدأ برصيدك الحالي،<br>أو أضف حسابًا وابدأ مباشرة.<br><button id="bImp0">استيراد ملف Excel</button></div>`;
+   `<div class="empty">لا توجد حركات بعد.<br>استورد ملفك (Numbers أو Excel) لتبدأ برصيدك الحالي،<br>أو أضف حسابًا وابدأ مباشرة.<br><button id="bImp0">استيراد ملفك (Numbers أو Excel)</button></div>`;
   const b=$('bImp0');if(b)b.onclick=()=>$('file').click();
 }
 $('list').onclick=e=>{const r=e.target.closest('.row');if(r)openTx(r.dataset.id)};
@@ -425,7 +425,7 @@ function openAll(){
 $('bAll').onclick=openAll;
 $('sheetC').addEventListener('click',e=>{const r=e.target.closest('[data-x="tx"]');if(r)openTx(r.dataset.id)});
 $('bMenu').onclick=()=>openSheet(`<h2>القائمة<button data-x="close">تم</button></h2>
-  <div class="list"><button class="act" data-x="exp">تنزيل ملف Excel</button><button class="act" data-x="csv">تنزيل CSV</button><button class="act" data-x="imp">استيراد ملف Excel / CSV</button></div>
+  <div class="list"><button class="act" data-x="exp">تنزيل ملف Excel</button><button class="act" data-x="csv">تنزيل CSV</button><button class="act" data-x="imp">استيراد ملف Numbers / Excel / CSV</button></div>
   <div class="foot">بياناتك محفوظة على هذا الجهاز فقط ولا تُرسل لأي مكان. صدّر نسخة بين فترة وأخرى للاحتياط.<br>الاستيراد يستبدل البيانات الحالية بمحتوى الملف.</div>
   <div class="list" style="margin-top:16px"><button class="act d" data-x="wipe">مسح كل البيانات من هذا الجهاز</button></div>`);
 
@@ -459,8 +459,9 @@ async function unzip(buf){
     const name=dec.decode(u.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;
     const ds=lo+30+v.getUint16(lo+26,true)+v.getUint16(lo+28,true);const raw=u.subarray(ds,ds+cs);
     out[name]={m,raw}}
-  return {async text(name){const f=out[name];if(!f)return null;if(f.m===0)return dec.decode(f.raw);
-    const s=new Blob([f.raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return await new Response(s).text()},names:Object.keys(out)};
+  const raw=async name=>{const f=out[name];if(!f)return null;if(f.m===0)return f.raw;
+    const s=new Blob([f.raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return new Uint8Array(await new Response(s).arrayBuffer())};
+  return {raw,async text(name){const r=await raw(name);return r?dec.decode(r):null},names:Object.keys(out)};
 }
 
 /* ============ XLSX export ============ */
@@ -521,7 +522,7 @@ async function download(blob,name){
 
 /* ============ import ============ */
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
-  try{const res=/\.csv$/i.test(f.name)?parseCsv(await f.text()):await parseXlsx(await f.arrayBuffer());
+  try{const res=/\.csv$/i.test(f.name)?parseCsv(await f.text()):/\.numbers$/i.test(f.name)?await parseNumbers(await f.arrayBuffer()):await parseXlsx(await f.arrayBuffer());
     if(!res.tx.length)throw new Error('لم أجد حركات (أعمدة: التاريخ، المبلغ، الوعاء، ملاحظة)');
     const b={};for(const t of res.tx)b[t.acc]=(b[t.acc]||0)+t.a;
     if(!confirm(`وجدت ${res.tx.length} حركة في ${Object.keys(b).length} حساب.\nسيتم استبدال بيانات هذا الجهاز بها. متابعة؟`))return;
@@ -569,15 +570,92 @@ async function parseXlsx(buf){
     for(let i=0;i<rows.length;i++){rows[i]=rows[i]||[];forms[i]=forms[i]||[]}
     sheets.push({name:s.getAttribute('name'),rows,forms})}
   let tx=[];for(const sh of sheets){const t=rowsToTx(sh.rows);if(t.length>tx.length)tx=t}
-  // groups from balance sheet (SUMIF formulas)
+  return {tx,groups:groupsFrom(sheets)};
+}
+function groupsFrom(sheets){ // groups from balance sheet (SUMIF formulas)
   const groups=[];
   for(const sh of sheets){const {rows,forms}=sh;let cur=null;
     for(let i=0;i<rows.length;i++){const a=String(rows[i][0]??'').trim();
       if(String(rows[i+1]?.[0]??'').trim()==='الوعاء'){cur={title:a,items:[],inTotal:!/ديون|مدفوعات/.test(a)};groups.push(cur);continue}
       const f=forms[i][1]||'';const m=f.match(/SUMIF\s*\([^,]+,\s*"((?:[^"]|"")*)"/i);
       if(m&&cur)cur.items.push({acc:m[1].replace(/""/g,'"'),label:a,note:String(rows[i][2]??'').trim()||undefined})}}
-  return {tx,groups:groups.filter(g=>g.items.length)};
+  return groups.filter(g=>g.items.length);
 }
+/* ============ Apple Numbers (.numbers) import ============ */
+function snappy(b){ // raw snappy block
+  let p=0,len=0,sh=0;for(;;){const c=b[p++];len|=(c&127)<<sh;if(c<128)break;sh+=7}
+  const o=new Uint8Array(len);let q=0;
+  while(p<b.length){const t=b[p++],k=t&3;let n,off;
+    if(k===0){n=(t>>2)+1;if(n>60){const nb=n-60;n=0;for(let i=0;i<nb;i++)n|=b[p+i]<<(8*i);n+=1;p+=nb}o.set(b.subarray(p,p+n),q);q+=n;p+=n;continue}
+    if(k===1){n=((t>>2)&7)+4;off=((t>>5)<<8)|b[p++]}
+    else if(k===2){n=(t>>2)+1;off=b[p]|(b[p+1]<<8);p+=2}
+    else{n=(t>>2)+1;off=(b[p]|(b[p+1]<<8)|(b[p+2]<<16)|(b[p+3]<<24))>>>0;p+=4}
+    for(let i=0;i<n;i++,q++)o[q]=o[q-off]}
+  return o}
+function iwaChunks(b){const parts=[];let p=0,tot=0;
+  while(p+4<=b.length){const n=b[p+1]|(b[p+2]<<8)|(b[p+3]<<16);const d=b[p]===0?snappy(b.subarray(p+4,p+4+n)):b.subarray(p+4,p+4+n);parts.push(d);tot+=d.length;p+=4+n}
+  const o=new Uint8Array(tot);let q=0;for(const d of parts){o.set(d,q);q+=d.length}return o}
+function pb(b){ // protobuf -> {field:[values]}; varint->Number, len->Uint8Array
+  const m={};let p=0;
+  const vi=()=>{let r=0,mul=1,c;do{c=b[p++];r+=(c&127)*mul;mul*=128}while(c&128&&p<b.length);return r};
+  while(p<b.length){const key=vi(),f=Math.floor(key/8),w=key&7;let v;
+    if(w===0)v=vi();else if(w===2){const n=vi();v=b.subarray(p,p+n);p+=n}else if(w===1){v=b.subarray(p,p+8);p+=8}else if(w===5){v=b.subarray(p,p+4);p+=4}else throw new Error('pb');
+    (m[f]||(m[f]=[])).push(v)}
+  return m}
+const pb1=(m,f)=>m&&m[f]?m[f][0]:undefined;
+const ref=(m,f)=>{const r=pb1(m,f);return r?pb1(pb(r),1):undefined};
+function utf8(b){try{return new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(e){return null}}
+function allStrings(b,out,d=0){ // collect plausible strings anywhere in a message tree
+  if(d>12)return out;let m;try{m=pb(b)}catch(e){m=null}
+  if(m)for(const f in m)for(const v of m[f])if(v instanceof Uint8Array){const s=utf8(v);if(s&&/^[^\x00-\x08\x0e-\x1f]+$/.test(s))out.push(s);allStrings(v,out,d+1)}
+  return out}
+async function parseNumbers(buf){
+  const z=await unzip(buf);const objs=new Map();
+  for(const name of z.names){if(!/\.iwa$/.test(name))continue;
+    const raw=await z.raw(name);const b=iwaChunks(raw);let p=0;
+    while(p<b.length){let n=0,mul=1,c;do{c=b[p++];n+=(c&127)*mul;mul*=128}while(c&128);
+      const info=pb(b.subarray(p,p+n));p+=n;const id=pb1(info,1);let first=true;
+      for(const mi of info[2]||[]){const m=pb(mi);const len=pb1(m,3)||0;
+        if(first)objs.set(id,{t:pb1(m,1),d:b.subarray(p,p+len)});first=false;p+=len}}}
+  const get=id=>{const o=objs.get(id);return o?pb(o.d):null};
+  const dec=new TextDecoder();const sheets=[];
+  for(const [id,o] of objs){if(o.t!==6001)continue;
+    const tm=pb(o.d);const nc=pb1(tm,7)||0;const ds=pb(pb1(tm,4));
+    const listMap=lid=>{const L=get(lid),r=new Map();if(L)for(const e of L[3]||[]){const em=pb(e);r.set(pb1(em,1),em)}return r};
+    const strs=listMap(ref(ds,4)),forms=listMap(ref(ds,6)),rich=listMap(ref(ds,17));
+    const ts=pb(pb1(ds,3));const tsz=pb1(ts,2)||256;const rows=[],fr=[];
+    for(const te of ts[1]||[]){const tem=pb(te);const tid=pb1(tem,1)||0;const tile=get(ref(tem,2));if(!tile)continue;
+      for(const ri of tile[5]||[]){const r=pb(ri);const row=tid*tsz+(pb1(r,1)||0);
+        const sb=pb1(r,6),ob=pb1(r,7);if(!sb||!ob)continue;const wide=!!pb1(r,8);
+        const ov=new DataView(ob.buffer,ob.byteOffset,ob.byteLength),sv=new DataView(sb.buffer,sb.byteOffset,sb.byteLength);
+        const arr=[],fa=[];
+        for(let c=0;c<nc&&c*2+1<ob.length;c++){let off=ov.getInt16(c*2,true);if(off<0)continue;if(wide)off*=4;
+          const type=sb[off+1],flags=sv.getUint32(off+8,true);let q=off+12,d128=null,dbl=null,sec=null,sid=null,rid=null,fid=null;
+          if(flags&1){d128=sb.subarray(q,q+16);q+=16}
+          if(flags&2){dbl=sv.getFloat64(q,true);q+=8}
+          if(flags&4){sec=sv.getFloat64(q,true);q+=8}
+          if(flags&8){sid=sv.getInt32(q,true);q+=4}
+          if(flags&0x10){rid=sv.getInt32(q,true);q+=4}
+          for(const bit of [0x20,0x40,0x80,0x100]) if(flags&bit)q+=4;
+          if(flags&0x200){fid=sv.getInt32(q,true);q+=4}
+          let v=null;
+          if(type===2||type===10){if(d128){const e=(((d128[15]&127)<<7)|(d128[14]>>1))-0x1820;let mt=BigInt(d128[14]&1);for(let i=13;i>=0;i--)mt=mt*256n+BigInt(d128[i]);
+              v=parseFloat((d128[15]&128?'-':'')+mt.toString()+'e'+e)}else v=dbl||0}
+          else if(type===3){const e=strs.get(sid);v=e?dec.decode(pb1(e,3)||new Uint8Array()):''}
+          else if(type===5){v=(sec||0)/86400+36892} // seconds since 2001-01-01 -> excel serial
+          else if(type===6)v=(dbl||0)>0;
+          else if(type===9){const e=rich.get(rid);const st=e?get(ref(get(ref(e,9)),1)):null;v=st&&st[3]?st[3].map(x=>dec.decode(x)).join(''):''}
+          arr[c]=v;
+          if(fid!==null&&forms.has(fid)){const ss=allStrings(pb1(forms.get(fid),5)||new Uint8Array(),[]);if(ss.length)fa[c]=ss}}
+        rows[row]=arr;fr[row]=fa}}
+    for(let i=0;i<rows.length;i++){rows[i]=rows[i]||[];fr[i]=fr[i]||[]}
+    sheets.push({rows,fstr:fr})}
+  let tx=[];for(const sh of sheets){const t=rowsToTx(sh.rows);if(t.length>tx.length)tx=t}
+  const accs=new Set(tx.map(t=>t.acc));
+  const sheetsF=sheets.map(sh=>({rows:sh.rows,forms:sh.fstr.map(r=>r.map(ss=>{const a=ss.find(s=>accs.has(s));return a?`SUMIF(x,"${a.replace(/"/g,'""')}",y)`:''}))}));
+  return {tx,groups:groupsFrom(sheetsF)};
+}
+
 
 /* ============ boot ============ */
 renderWhen();renderAll();
