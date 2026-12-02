@@ -228,7 +228,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v15';
+const REV=KEY+'.rev',VER='v16';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -496,6 +496,9 @@ $('sheetC').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if
   else if(x==='tall'){for(const a of activeAccounts())setGrand(a,b.dataset.v==='1');persist();openTotals()}
   else if(x==='gtt'){setGroupTot(b.dataset.a,!inGroupTot(b.dataset.a));persist();openAcc(b.dataset.a)}
   else if(x==='archlist')openArchived();
+  else if(x==='snaps')openSnaps();
+  else if(x==='snap')restoreSnap(b.dataset.d);
+  else if(x==='rdays'){S.remindDays=+b.dataset.v;S.snooze=0;persist();renderRemind();openSnaps()}
   else if(x==='look')openLook();
   else if(x==='thm'){UI.theme=b.dataset.v;saveUI();openLook()}
   else if(x==='acc2'){UI.accent=b.dataset.v;saveUI();openLook()}
@@ -719,7 +722,7 @@ $('sheetC').addEventListener('click',e=>{const r=e.target.closest('[data-x="tx"]
 $('bMenu').onclick=()=>openSheet(`<h2>القائمة<button data-x="close">تم</button></h2>
   <div class="list"><button class="act" data-x="exp">تنزيل ملف Excel (نسخة اليوم)</button><button class="act" data-x="csv">تنزيل CSV</button><button class="act" data-x="imp">استيراد ملف Numbers / Excel / CSV</button></div>
   <div class="foot">آخر نسخة احتياطية: <b>${S.lastExport?fmtDay(S.lastExport):'لا توجد بعد'}</b><br>اسم الملف يحمل تاريخ اليوم، مثل ${'SalehExpenses-'+localISO(new Date()).slice(0,10)+'.xlsx'}<br>بياناتك محفوظة على هذا الجهاز فقط ولا تُرسل لأي مكان. الاستيراد يستبدل البيانات الحالية بمحتوى الملف.</div>
-  <div class="list" style="margin-top:16px"><button class="act" data-x="look">المظهر والألوان</button><button class="act" data-x="ord">ترتيب الأوعية</button><button class="act" data-x="archlist">الأوعية المحذوفة${(S.archived||[]).length?` (${S.archived.length})`:''}</button><button class="act" data-x="gnew">＋ مجموعة جديدة</button>${(()=>{try{const x=JSON.parse(localStorage.getItem(KEY+'.beforeImport'));return x?`<button class="act" data-x="unimp">استعادة البيانات كما كانت قبل آخر استيراد (${fmtDay(x.at)})</button>`:''}catch(e){return ''}})()}</div>
+  <div class="list" style="margin-top:16px"><button class="act" data-x="snaps">النسخ الاحتياطية والتذكير</button><button class="act" data-x="look">المظهر والألوان</button><button class="act" data-x="ord">ترتيب الأوعية</button><button class="act" data-x="archlist">الأوعية المحذوفة${(S.archived||[]).length?` (${S.archived.length})`:''}</button><button class="act" data-x="gnew">＋ مجموعة جديدة</button>${(()=>{try{const x=JSON.parse(localStorage.getItem(KEY+'.beforeImport'));return x?`<button class="act" data-x="unimp">استعادة البيانات كما كانت قبل آخر استيراد (${fmtDay(x.at)})</button>`:''}catch(e){return ''}})()}</div>
   <div class="foot">الإصدار ${VER}${standalone()?'':' · مفتوح من المتصفح'}</div>
   <div class="list" style="margin-top:16px"><button class="act d" data-x="wipe">مسح كل البيانات من هذا الجهاز</button></div>`);
 
@@ -983,15 +986,50 @@ if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&!standalone())$('where').classL
 const DAY=86400000;
 const fmtDay=ms=>{const d=new Date(ms);return d.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn',{weekday:'long',day:'numeric',month:'long'})};
 async function backup(fn){sync();const ok=await fn();sync();if(ok){S.lastExport=Date.now();S.snooze=0;persist();renderRemind();toast('حُفظت نسخة اليوم ✓')}}
+const dayKey=ms=>localISO(new Date(ms)).slice(0,10);
 function renderRemind(){
-  const now=Date.now(),last=S.lastExport||0;
-  const due=S.tx.length&&now-last>=7*DAY&&now>(S.snooze||0);
+  const now=Date.now(),last=S.lastExport||0,daily=(S.remindDays||7)===1;
+  const due=S.tx.length&&now>(S.snooze||0)&&(daily?dayKey(last)!==dayKey(now):now-last>=7*DAY);
   $('remind').classList.toggle('hidden',!due);if(!due)return;
   const d=Math.floor((now-last)/DAY);
-  $('remindT').innerHTML=last?`مرّ ${d} ${d<=10?'أيام':'يومًا'} على آخر نسخة احتياطية<br><small>${fmtDay(last)}</small>`:'لم تحفظ نسخة احتياطية بعد<br><small>صدّر ملف Excel لتحفظ بياناتك</small>';
+  $('remindT').innerHTML=!last?'لم تحفظ نسخة احتياطية بعد<br><small>صدّر ملف Excel لتحفظ بياناتك</small>'
+    :daily?`لم تحفظ نسخة اليوم في iCloud<br><small>آخر نسخة: ${fmtDay(last)}</small>`
+    :`مرّ ${d} ${d<=10?'أيام':'يومًا'} على آخر نسخة احتياطية<br><small>${fmtDay(last)}</small>`;
+}
+/* ============ automatic daily snapshots (on this device, IndexedDB) ============ */
+const SNAP_KEEP=30;
+function snapDB(){return new Promise((ok,no)=>{const r=indexedDB.open('budget-snaps',1);r.onupgradeneeded=()=>r.result.createObjectStore('snaps');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+async function snapAll(){const db=await snapDB();return new Promise((ok,no)=>{const out=[];const c=db.transaction('snaps').objectStore('snaps').openCursor();
+  c.onsuccess=()=>{const x=c.result;if(x){out.push({day:x.key,...x.value});x.continue()}else ok(out.sort((a,b)=>a.day<b.day?1:-1))};c.onerror=()=>no(c.error)})}
+async function snapPut(day,v){const db=await snapDB();return new Promise((ok,no)=>{const t=db.transaction('snaps','readwrite');t.objectStore('snaps').put(v,day);t.oncomplete=ok;t.onerror=()=>no(t.error)})}
+async function snapDel(day){const db=await snapDB();return new Promise(ok=>{const t=db.transaction('snaps','readwrite');t.objectStore('snaps').delete(day);t.oncomplete=ok;t.onerror=ok})}
+async function autoSnap(){ // once a day: keep a copy of the data as it was when the day's first use began
+  try{if(!S.tx.length||!window.indexedDB)return;const today=dayKey(Date.now());
+    const all=await snapAll();if(all.some(x=>x.day===today))return;
+    await snapPut(today,{at:Date.now(),n:S.tx.length,data:JSON.stringify(S)});
+    for(const x of all.slice(SNAP_KEEP-1))await snapDel(x.day);
+  }catch(e){}
+}
+async function openSnaps(){
+  let all=[];try{all=await snapAll()}catch(e){}
+  const daily=(S.remindDays||7)===1;
+  openSheet(`<h2>النسخ الاحتياطية<button data-x="close">تم</button></h2>
+   <div class="grp" style="margin-top:0">تذكير الحفظ في iCloud</div>
+   <div class="seg" style="margin:0"><button data-x="rdays" data-v="1" class="${daily?'on':''}">يوميًا</button><button data-x="rdays" data-v="7" class="${daily?'':'on'}">أسبوعيًا</button></div>
+   <div class="foot">عند التذكير اضغط «نسخة الآن» ثم «حفظ في الملفات» واختر مجلدك في iCloud، والآيفون يتذكر آخر مجلد اخترته. اسم الملف يحمل تاريخ اليوم.</div>
+   <div class="list"><button class="act" data-x="exp">حفظ نسخة الآن (Excel)</button></div>
+   <div class="grp">نسخ تلقائية على هذا الجهاز (آخر ${SNAP_KEEP} يومًا)</div>
+   <div class="list">${all.map(x=>`<div class="row" data-x="snap" data-d="${x.day}"><div class="t"><div>${fmtDay(new Date(x.day+'T12:00').getTime())}</div><div class="s">${x.n} حركة · بداية اليوم</div></div><div style="color:var(--blue);font-size:14px">استرجاع</div></div>`).join('')||'<div class="empty">ستُحفظ أول نسخة تلقائيًا اليوم</div>'}</div>
+   <div class="foot">تُحفظ نسخة تلقائيًا كل يوم عند أول فتح للتطبيق، بدون أي ضغطة منك، وتفيد إذا حذفت أو عدّلت شيئًا بالخطأ. لكنها داخل التطبيق نفسه، فلو حُذف التطبيق من الجوال تُحذف معه. لذلك احفظ أيضًا نسخة في iCloud.</div>`);
+}
+async function restoreSnap(day){
+  let x;try{x=(await snapAll()).find(y=>y.day===day)}catch(e){}if(!x)return;
+  if(!confirm(`استرجاع البيانات كما كانت في ${fmtDay(new Date(day+'T12:00').getTime())} (${x.n} حركة)؟\n\nبياناتك الحالية تُحفظ أولًا ويمكنك الرجوع لها من القائمة «استعادة البيانات كما كانت قبل آخر استيراد».`))return;
+  try{localStorage.setItem(KEY+'.beforeImport',JSON.stringify({at:Date.now(),S}))}catch(e){}
+  const r=S.rev;S=JSON.parse(x.data);S.rev=r;persist();closeSheet();renderAll();toast('تم الاسترجاع ✓');
 }
 $('remindB').onclick=()=>backup(exportXlsx);
-$('remindL').onclick=()=>{S.snooze=Date.now()+DAY;persist();renderRemind()};
+$('remindL').onclick=()=>{S.snooze=Date.now()+((S.remindDays||7)===1?4*3600000:DAY);persist();renderRemind()};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)renderRemind()});
 
 /* ============ account search & order ============ */
@@ -1009,7 +1047,8 @@ function openOrder(){
 }
 function moveAcc(i,d){const o=ranked();const j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];S.order=o;persist();renderAccts();
   const y=$('sheet').scrollTop;openOrder();$('sheet').scrollTop=y}
-renderWhen();renderAll();renderRemind();
+renderWhen();renderAll();renderRemind();autoSnap();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSnap()});
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)reg.update().catch(()=>{})})}).catch(()=>{});
