@@ -98,6 +98,12 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .more{color:var(--blue);background:transparent;border:1px dashed var(--sep);text-align:center}
 
 .note{display:flex;gap:8px;margin-top:12px}
+.ed{background:var(--card);border-radius:14px;padding:4px 14px 12px}
+.edl{font-size:13px;color:var(--sec);margin:12px 2px 6px}
+.edrow{display:flex;gap:8px;align-items:center}
+.edrow input,.edrow select{flex:1;min-width:0;height:44px;border-radius:10px;border:0;background:var(--fill);padding:0 12px;font:inherit;font-size:16px;color:var(--label);outline:none;-webkit-appearance:none;appearance:none}
+.edrow #eAmt{direction:ltr;text-align:right;font-size:22px;font-weight:500;font-variant-numeric:tabular-nums}
+.sign.es{position:static;flex:none}
 .note input{flex:1;height:46px;border-radius:12px;border:0;background:var(--card);padding:0 14px;font-size:16px;outline:none}
 .save{width:100%;height:54px;margin-top:12px;border-radius:14px;background:var(--blue);color:#fff;font-size:17px;font-weight:500;transition:opacity .15s}
 .save:disabled{opacity:.35}
@@ -193,7 +199,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v6';
+const REV=KEY+'.rev',VER='v7';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -393,6 +399,9 @@ $('scrim').onclick=closeSheet;
 $('sheetC').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if(!b)return;const x=b.dataset.x;
   if(x==='close')closeSheet();
   else if(x==='del')del(b.dataset.id);
+  else if(x==='edit')editTx(b.dataset.id);
+  else if(x==='esave')saveEdit(b.dataset.id);
+  else if(x==='txback')openTx(b.dataset.id);
   else if(x==='exp'){closeSheet();backup(exportXlsx)}
   else if(x==='csv'){closeSheet();backup(exportCsv)}
   else if(x==='ord')openOrder();
@@ -423,7 +432,42 @@ function openTx(id){
   const pair=t.g?S.tx.filter(x=>x.g===t.g):[t];
   openSheet(`<h2>الحركة<button data-x="close">تم</button></h2><div class="list">${pair.map(x=>rowHTML(x).replace('class="row"','class="row" style="pointer-events:none"')).join('')}</div>
   ${pair.length>1?'<div class="foot">هذه حركة مرتبطة (تحويل/خصم مزدوج) وسيُحذف طرفاها معًا.</div>':''}
-  <div class="list" style="margin-top:16px"><button class="act d" data-x="del" data-id="${id}">حذف${pair.length>1?' الحركتين':' الحركة'}</button></div>`);
+  <div class="list" style="margin-top:16px"><button class="act" data-x="edit" data-id="${id}">تعديل${pair.length>1?' الحركتين':' الحركة'}</button><button class="act d" data-x="del" data-id="${id}">حذف${pair.length>1?' الحركتين':' الحركة'}</button></div>`);
+}
+/* edit transaction (and its linked leg) */
+function editTx(id){
+  const t=S.tx.find(x=>x.id===id);if(!t)return;
+  const legs=t.g?S.tx.filter(x=>x.g===t.g):[t];
+  const opts=cur=>{const L=ranked();if(!L.includes(cur))L.unshift(cur);
+    return L.map(a=>`<option value="${esc(a)}"${a===cur?' selected':''}>${esc(label(a))}${isArch(a)?' (محذوف)':''}</option>`).join('')};
+  openSheet(`<h2>تعديل<button data-x="txback" data-id="${id}">إلغاء</button></h2>
+   <div class="ed">
+    <div class="edl">المبلغ</div>
+    <div class="edrow"><input id="eAmt" inputmode="decimal" autocomplete="off" value="${Math.abs(t.a)}"></div>
+    ${legs.map((x,i)=>`<div class="edl">${legs.length>1?(i===0?'الطرف الأول':'الطرف الثاني'):'الوعاء'}</div>
+     <div class="edrow"><div class="sign es" data-i="${i}"><button class="m${x.a<0?' on':''}" data-s="-1">−</button><button class="p${x.a>=0?' on':''}" data-s="1">+</button></div>
+     <select id="eAcc${i}">${opts(x.acc)}</select></div>`).join('')}
+    <div class="edl">الملاحظة</div>
+    <div class="edrow"><input id="eNote" list="notes" autocomplete="off" value="${esc(t.n||'')}" placeholder="بدون ملاحظة"></div>
+    <div class="edl">التاريخ والوقت</div>
+    <div class="edrow"><input id="eDate" type="datetime-local" value="${t.d}"></div>
+   </div>
+   ${legs.length>1?'<div class="foot">الحركة مرتبطة: المبلغ والملاحظة والتاريخ تتغير للطرفين معًا.</div>':''}
+   <button class="save" data-x="esave" data-id="${id}">حفظ التعديل</button>`);
+  $('sheetC').querySelectorAll('.es').forEach(sg=>sg.onclick=e=>{const b=e.target.closest('button');if(!b)return;
+    for(const c of sg.children)c.classList.toggle('on',c===b)});
+}
+function saveEdit(id){
+  const t=S.tx.find(x=>x.id===id);if(!t)return closeSheet();
+  const legs=t.g?S.tx.filter(x=>x.g===t.g):[t];
+  const a=parseFloat($('eAmt').value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫,]/g,'.').replace(/[^\d.]/g,''));
+  if(!(a>0)){alert('أدخل مبلغًا صحيحًا');return $('eAmt').focus()}
+  const d=$('eDate').value||t.d,n=$('eNote').value.trim();
+  const before=legs.map(x=>({...x}));
+  legs.forEach((x,i)=>{const sg=$('sheetC').querySelector(`.es[data-i="${i}"] .on`);const sign=sg?+sg.dataset.s:(x.a<0?-1:1);
+    x.a=r2(sign*a);x.acc=$('eAcc'+i).value;x.d=d.length===16?d:d.slice(0,16);x.n=n});
+  persist();closeSheet();renderAll();
+  toast('تم التعديل ✓',()=>{for(const b of before){const x=S.tx.find(y=>y.id===b.id);if(x)Object.assign(x,b)}persist();renderAll()});
 }
 $('bBal').onclick=()=>{
   const bal=balances();const used=new Set();let h='<h2>الأرصدة<button data-x="close">تم</button></h2>';let grand=0;
