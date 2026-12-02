@@ -154,7 +154,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
   <datalist id="notes"></datalist>
   <button class="save" id="save" disabled>حفظ</button>
 
-  <div class="sec"><span>آخر الحركات</span><span id="cnt"></span></div>
+  <div class="sec"><span>آخر الحركات <span id="cnt"></span></span><button id="bAll" style="color:var(--blue);font-size:13px">عرض الكل والبحث</button></div>
   <div class="list" id="list"></div>
 </div>
 
@@ -248,7 +248,7 @@ function renderAccts(){
   }
   if(list.length>show.length)h+=`<button class="ac more" data-more="1">+${list.length-show.length} أخرى</button>`;
   else if(showAll&&list.length>N+2)h+=`<button class="ac more" data-more="0">أقل</button>`;
-  h+=`<button class="ac more" data-new="1">＋ حساب</button>`;
+  h+=`<button class="ac more" data-new="1">＋ وعاء</button>`;
   $('accts').innerHTML=h;
   $('hint').textContent=mode==='one'?'اختر الحساب':mode==='xfer'?'اختر الحساب المحوَّل منه ثم المحوَّل إليه':'اختر الحسابين';
   validate();
@@ -256,7 +256,7 @@ function renderAccts(){
 $('accts').onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.more){showAll=b.dataset.more==='1';return renderAccts()}
-  if(b.dataset.new){const n=prompt('اسم الحساب الجديد (كما في عمود الوعاء):');if(n&&n.trim()){const v=n.trim();if(!S.accounts.includes(v)){S.accounts.push(v);persist()}sel=mode==='one'?[v]:[...sel.slice(0,1),v].slice(-2);renderAccts();renderFlow()}return}
+  if(b.dataset.new)return openNewAcc();
   const a=b.dataset.a,i=sel.indexOf(a);
   if(i>=0)sel.splice(i,1);
   else if(mode==='one')sel=[a];
@@ -322,7 +322,7 @@ function rowHTML(t,withAcc=true){
 }
 function renderList(){
   const L=S.tx.slice(-40).reverse();
-  $('cnt').textContent=S.tx.length?S.tx.length.toLocaleString('en-US')+' حركة':'';
+  $('cnt').textContent=S.tx.length?'· '+S.tx.length.toLocaleString('en-US'):'';$('bAll').classList.toggle('hidden',!S.tx.length);
   $('list').innerHTML=L.length?L.map(t=>rowHTML(t)).join(''):
    `<div class="empty">لا توجد حركات بعد.<br>استورد ملفك (Excel) لتبدأ برصيدك الحالي،<br>أو أضف حسابًا وابدأ مباشرة.<br><button id="bImp0">استيراد ملف Excel</button></div>`;
   const b=$('bImp0');if(b)b.onclick=()=>$('file').click();
@@ -345,6 +345,10 @@ $('sheetC').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if
   else if(x==='csv'){closeSheet();exportCsv()}
   else if(x==='imp'){closeSheet();$('file').click()}
   else if(x==='acc')openAcc(b.dataset.a);
+  else if(x==='grp'){for(const c of b.parentNode.children)c.classList.toggle('sel',c===b)}
+  else if(x==='addacc')addAcc();
+  else if(x==='ren')renameAcc(b.dataset.a);
+  else if(x==='rmacc')removeAcc(b.dataset.a);
   else if(x==='wipe'){if(confirm('سيُحذف كل شيء من هذا الجهاز. هل صدّرت نسخة؟')&&confirm('متأكد؟')){S={tx:[],accounts:[],groups:[]};persist();closeSheet();renderAll()}}
 });
 function openTx(id){
@@ -370,8 +374,55 @@ $('bBal').onclick=()=>{
 function openAcc(acc){
   const L=S.tx.filter(t=>t.acc===acc).slice(-60).reverse();const b=balances()[acc]||0;
   openSheet(`<h2>${esc(label(acc))}<button data-x="close">تم</button></h2><div class="big">${fmt(b)}</div>
-   <div class="grp">آخر الحركات</div><div class="list">${L.map(t=>rowHTML(t,false).replace('class="row"','class="row" data-x="tx"')).join('')||'<div class="empty">لا شيء</div>'}</div>`);
+   <div class="grp">آخر الحركات</div><div class="list">${L.map(t=>rowHTML(t,false).replace('class="row"','class="row" data-x="tx"')).join('')||'<div class="empty">لا شيء</div>'}</div>
+   <div class="list" style="margin-top:16px"><button class="act" data-x="ren" data-a="${esc(acc)}">تعديل الاسم</button><button class="act d" data-x="rmacc" data-a="${esc(acc)}">حذف الوعاء</button></div>`);
 }
+/* accounts management */
+function openNewAcc(){
+  const gs=S.groups.map((g,i)=>`<button class="ac" data-x="grp" data-g="${i}">${esc(g.title)}</button>`).join('');
+  openSheet(`<h2>وعاء جديد<button data-x="close">إلغاء</button></h2>
+   <div class="note" style="margin-top:0"><input id="naName" placeholder="اسم الوعاء" autocomplete="off" enterkeyhint="done"></div>
+   ${gs?`<div class="grp">المجموعة (في ورقة الأرصدة)</div><div class="accts">${gs}<button class="ac sel" data-x="grp" data-g="-1">بدون مجموعة</button></div>`:''}
+   <button class="save" data-x="addacc">إضافة</button>`);
+  setTimeout(()=>$('naName').focus(),350);
+  $('naName').onkeydown=e=>{if(e.key==='Enter')addAcc()};
+}
+function addAcc(){
+  const v=($('naName').value||'').trim();if(!v)return $('naName').focus();
+  if(allAccounts().includes(v)){alert('هذا الوعاء موجود');return}
+  const g=+(($('sheetC').querySelector('[data-x="grp"].sel')||{}).dataset?.g??-1);
+  if(g>=0&&S.groups[g])S.groups[g].items.push({acc:v,label:v});else S.accounts.push(v);
+  persist();closeSheet();sel=mode==='one'?[v]:[...sel.slice(0,1),v].slice(-2);showAll=true;renderAll();toast('أُضيف «'+v+'»');
+}
+function renameAcc(acc){
+  const n=(prompt('الاسم الجديد:',label(acc))||'').trim();if(!n||n===acc)return;
+  if(allAccounts().includes(n)&&!confirm('«'+n+'» موجود. دمج الوعاءين؟'))return;
+  for(const t of S.tx)if(t.acc===acc)t.acc=n;
+  for(const g of S.groups){for(const it of g.items)if(it.acc===acc){it.acc=n;it.label=n}
+    const seen=new Set();g.items=g.items.filter(it=>!seen.has(it.acc)&&seen.add(it.acc))}
+  S.accounts=[...new Set(S.accounts.map(a=>a===acc?n:a))];sel=sel.map(a=>a===acc?n:a);
+  persist();renderAll();openAcc(n);
+}
+function removeAcc(acc){
+  const c=S.tx.filter(t=>t.acc===acc).length;
+  if(c){alert(`لا يمكن حذف وعاء عليه ${c} حركة. احذف حركاته أولًا أو غيّر اسمه.`);return}
+  if(!confirm('حذف «'+label(acc)+'»؟'))return;
+  S.accounts=S.accounts.filter(a=>a!==acc);for(const g of S.groups)g.items=g.items.filter(it=>it.acc!==acc);
+  sel=sel.filter(a=>a!==acc);persist();closeSheet();renderAll();
+}
+/* all transactions + search */
+function openAll(){
+  openSheet(`<h2>كل الحركات<button data-x="close">تم</button></h2>
+   <div class="note" style="margin-top:0"><input id="q" type="search" placeholder="بحث: ملاحظة، وعاء، مبلغ، تاريخ" autocomplete="off"></div>
+   <div class="grp" id="qc"></div><div class="list" id="ql"></div>`);
+  const run=()=>{const q=$('q').value.trim().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+    const L=[];for(let i=S.tx.length-1;i>=0;i--){const t=S.tx[i];
+      if(!q||(t.n||'').includes(q)||t.acc.includes(q)||label(t.acc).includes(q)||String(Math.abs(t.a)).startsWith(q.replace('-',''))||t.d.startsWith(q))L.push(t)}
+    $('qc').textContent=L.length.toLocaleString('en-US')+' حركة'+(L.length>300?' (أحدث 300)':'');
+    $('ql').innerHTML=L.slice(0,300).map(t=>rowHTML(t).replace('class="row"','class="row" data-x="tx"')).join('')||'<div class="empty">لا نتائج</div>'};
+  $('q').oninput=run;run();
+}
+$('bAll').onclick=openAll;
 $('sheetC').addEventListener('click',e=>{const r=e.target.closest('[data-x="tx"]');if(r)openTx(r.dataset.id)});
 $('bMenu').onclick=()=>openSheet(`<h2>القائمة<button data-x="close">تم</button></h2>
   <div class="list"><button class="act" data-x="exp">تنزيل ملف Excel</button><button class="act" data-x="csv">تنزيل CSV</button><button class="act" data-x="imp">استيراد ملف Excel / CSV</button></div>
