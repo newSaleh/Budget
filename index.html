@@ -14,9 +14,9 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" href="readex-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="apple-touch-icon" href="icon-180.png">
-<link rel="icon" href="icon-32.png" sizes="32x32">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" sizes="180x180" href="app-icon-180.png">
+<link rel="icon" href="app-icon-32.png" sizes="32x32">
+<link rel="icon" href="app-icon.svg" type="image/svg+xml">
 <title>المصروفات</title>
 <style>
 @font-face{font-family:"Readex";font-style:normal;font-display:swap;font-weight:160 700;src:url(readex-arabic.woff2) format("woff2");
@@ -54,7 +54,8 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .hero .amt.neg{color:var(--red)} .hero .amt.pos{color:var(--green)} .hero .amt.xfer{color:var(--blue)}
 .hero .amt .ph{color:var(--sec);opacity:.5}
 .hero .cur{font-size:18px;color:var(--sec);margin-top:8px}
-.hero input.real{position:absolute;inset:0;opacity:0;font-size:16px;width:100%;height:100%;border:0;caret-color:transparent}
+.hero input.real{position:absolute;inset:0;opacity:0;font-size:16px;width:100%;height:100%;border:0;caret-color:transparent;direction:ltr;text-align:right}
+.clr{position:absolute;bottom:12px;left:12px;z-index:2;width:34px;height:34px;border-radius:17px;background:var(--fill);color:var(--sec);font-size:17px;display:grid;place-items:center}
 .sign{position:absolute;top:12px;left:12px;display:flex;background:var(--fill);border-radius:10px;padding:2px;z-index:2}
 .sign button{width:44px;height:32px;border-radius:8px;font-size:22px;font-weight:600;color:var(--sec)}
 .sign button.on{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.15)}
@@ -169,6 +170,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
     <div class="amt neg" id="amt"><span class="ph">0</span></div>
     <div class="cur">ريال</div>
     <input class="real" id="inp" inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-label="المبلغ">
+    <button class="clr hidden" id="clr" aria-label="مسح المبلغ">✕</button>
   </div>
   <div class="flow" id="flow"></div>
 
@@ -201,7 +203,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v9';
+const REV=KEY+'.rev',VER='v10';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -275,7 +277,7 @@ function amount(){const v=parseFloat(inp.value.replace(/[٠-٩]/g,d=>'٠١٢٣٤
 
 function renderAmt(){
   const raw=inp.value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫,]/g,'.');
-  const el=$('amt');
+  const el=$('amt');$('clr').classList.toggle('hidden',!inp.value);
   el.className='amt '+(mode==='xfer'?'xfer':mode==='both'?'neg':sign<0?'neg':'pos');
   if(!raw){el.innerHTML='<span class="ph">0</span>';}
   else{
@@ -344,7 +346,12 @@ inp.addEventListener('input',()=>{
   v=v.replace(/[^\d.]/g,'');const p=v.indexOf('.');if(p>=0)v=v.slice(0,p+1)+v.slice(p+1).replace(/\./g,'').slice(0,2);
   if(v!==inp.value)inp.value=v;renderAmt();validate();
 });
-inp.addEventListener('keydown',e=>{if(e.key==='Enter'){inp.blur();if(!$('save').disabled)save()}});
+inp.addEventListener('keydown',e=>{toEnd();if(e.key==='Enter'){inp.blur();if(!$('save').disabled)save()}});
+/* the field is invisible: always keep the caret at the end so delete works */
+function toEnd(){const n=inp.value.length;try{if(inp.selectionStart!==n||inp.selectionEnd!==n)inp.setSelectionRange(n,n)}catch(e){}}
+for(const ev of ['focus','click','touchend','select'])inp.addEventListener(ev,()=>setTimeout(toEnd,0));
+document.addEventListener('selectionchange',()=>{if(document.activeElement===inp)toEnd()});
+$('clr').onclick=e=>{e.stopPropagation();inp.value='';renderAmt();validate();inp.focus()};
 $('note').addEventListener('keydown',e=>{if(e.key==='Enter'){$('note').blur();if(!$('save').disabled)save()}});
 
 /* date */
