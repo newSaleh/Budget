@@ -1,3 +1,3 @@
 {"name":"المصروفات","short_name":"المصروفات","start_url":"./","scope":"./","display":"standalone","dir":"rtl","lang":"ar",
-"background_color":"#f2f2f7","theme_color":"#f2f2f7",
+"background_color":"#0b0b0c","theme_color":"#1c1c1e",
 "icons":[{"src":"icon-180.png","sizes":"180x180","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}

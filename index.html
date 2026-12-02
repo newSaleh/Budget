@@ -15,7 +15,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" href="readex-arabic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="icon" href="icon-180.png">
+<link rel="icon" href="icon-32.png" sizes="32x32">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <title>المصروفات</title>
 <style>
 @font-face{font-family:"Readex";font-style:normal;font-display:swap;font-weight:160 700;src:url(readex-arabic.woff2) format("woff2");
@@ -200,7 +201,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v8';
+const REV=KEY+'.rev',VER='v9';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
