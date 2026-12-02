@@ -161,7 +161,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .tot{font-weight:500}
 .swr{display:flex;gap:14px;padding:4px 6px}.sw{width:38px;height:38px;border-radius:19px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}.sw.on{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--label)}
 .ck{width:24px;height:24px;border-radius:12px;border:1.5px solid var(--sep);display:grid;place-items:center;font-size:14px;color:#fff;flex:none}.ck.on{background:var(--blue);border-color:var(--blue)}
-.gh{display:flex;justify-content:space-between;align-items:center}.gh button{color:var(--blue);font-size:13px}
+.gh{display:flex;justify-content:space-between;align-items:center}.gh .mv{width:40px;height:32px;border-radius:8px;color:var(--blue);font-size:18px;background:var(--fill);margin-inline-start:6px}.gh .mv:disabled{opacity:.3}.gh button{color:var(--blue);font-size:13px}
 .act{display:block;width:100%;text-align:right;padding:14px 16px;color:var(--blue)}
 .act+.act{border-top:.5px solid var(--sep)}
 .act.d{color:var(--red)}
@@ -230,7 +230,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v19';
+const REV=KEY+'.rev',VER='v20';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -463,7 +463,7 @@ function renderAll(){renderAmt();renderAccts();renderList();renderNotes();render
 
 /* ============ sheets ============ */
 function openSheet(h){$('sheetC').innerHTML=h;$('scrim').classList.add('on');$('sheet').classList.add('on')}
-function closeSheet(){$('scrim').classList.remove('on');$('sheet').classList.remove('on')}
+function closeSheet(){balEdit=false;$('scrim').classList.remove('on');$('sheet').classList.remove('on')}
 $('scrim').onclick=closeSheet;
 $('sheetC').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if(!b)return;const x=b.dataset.x;
   if(x==='close')closeSheet();
@@ -494,6 +494,9 @@ $('sheetC').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if
   else if(x==='gdel')deleteGroup(+b.dataset.g);
   else if(x==='bal')$('bBal').onclick();
   else if(x==='totsel')openTotals();
+  else if(x==='bord'){balEdit=!balEdit;$('bBal').onclick()}
+  else if(x==='bmv')moveBalItem(b.dataset.a,+b.dataset.g,+b.dataset.d);
+  else if(x==='gmv')moveGroup(+b.dataset.g,+b.dataset.d);
   else if(x==='tgl'){setGrand(b.dataset.a,!inGrand(b.dataset.a));persist();openTotals()}
   else if(x==='tall'){for(const a of activeAccounts())setGrand(a,b.dataset.v==='1');persist();openTotals()}
   else if(x==='gtt'){setGroupTot(b.dataset.a,!inGroupTot(b.dataset.a));persist();openAcc(b.dataset.a)}
@@ -556,12 +559,19 @@ function saveEdit(id){
   persist();closeSheet();renderAll();
   toast('تم التعديل ✓',()=>{for(const b of before){const x=S.tx.find(y=>y.id===b.id);if(x)Object.assign(x,b)}persist();renderAll()});
 }
+var balEdit=false;
 $('bBal').onclick=()=>{
-  const bal=balances();const used=new Set();let h='<h2>الأرصدة<button data-x="close">تم</button></h2>';let grand=0;
-  const sec=(title,items,inTotal,gi)=>{let s=0,rows='';for(const it of items){used.add(it.acc);if(isArch(it.acc))continue;const v=bal[it.acc]||0;const ingt=inGroupTot(it.acc);if(ingt)s+=v;const ing=inGrand(it.acc);if(ing)grand+=v;
+  const E=balEdit,y=$('sheet').classList.contains('on')?$('sheet').scrollTop:0;
+  const bal=balances();const used=new Set();let grand=0;
+  let h=`<h2>الأرصدة<span style="display:flex;gap:16px"><button data-x="bord" style="font-weight:${E?600:400}">${E?'تم الترتيب':'ترتيب'}</button>${E?'':'<button data-x="close">تم</button>'}</span></h2>`;
+  const mv=(x,a,gi,d,dis)=>`<button class="mv" data-x="${x}" data-a="${esc(a||'')}" data-g="${gi}" data-d="${d}"${dis?' disabled':''}>${d<0?'↑':'↓'}</button>`;
+  const sec=(title,items,inTotal,gi)=>{let s=0,rows='';const vis=items.filter(it=>!isArch(it.acc));
+    vis.forEach((it,k)=>{used.add(it.acc);const v=bal[it.acc]||0;const ingt=inGroupTot(it.acc);if(ingt)s+=v;const ing=inGrand(it.acc);if(ing)grand+=v;
       const marks=[ingt?'':MG,ing?'':MK].filter(Boolean).join(' · ');
-      rows+=`<div class="row" data-x="acc" data-a="${esc(it.acc)}"><div class="t"><div>${esc(it.label||it.acc)}</div>${marks?`<div class="s">${marks}</div>`:''}</div><div class="v"${ing&&ingt?'':' style="color:var(--sec)"'}>${fmt(v)}</div></div>`}
-    return `<div class="grp gh"><span>${esc(title)}</span>${gi>=0?`<button data-x="gedit" data-g="${gi}">تعديل</button>`:''}</div><div class="list">${rows||'<div class="empty" style="padding:14px">فارغة</div>'}<div class="row"><div class="t tot">الإجمالي</div><div class="v tot">${fmt(s)}</div></div></div>`};
+      rows+=`<div class="row"${E?'':` data-x="acc" data-a="${esc(it.acc)}"`}><div class="t"><div>${esc(it.label||it.acc)}</div>${marks&&!E?`<div class="s">${marks}</div>`:''}</div>${E?mv('bmv',it.acc,gi,-1,!k)+mv('bmv',it.acc,gi,1,k===vis.length-1):`<div class="v"${ing&&ingt?'':' style="color:var(--sec)"'}>${fmt(v)}</div>`}</div>`});
+    items.forEach(it=>used.add(it.acc));
+    const gbtn=E?(gi>=0?`<span>${mv('gmv','',gi,-1,!gi)}${mv('gmv','',gi,1,gi===S.groups.length-1)}</span>`:''):(gi>=0?`<button data-x="gedit" data-g="${gi}">تعديل</button>`:'');
+    return `<div class="grp gh"><span>${esc(title)}</span>${gbtn}</div><div class="list${E?' ord':''}">${rows||'<div class="empty" style="padding:14px">فارغة</div>'}${E?'':`<div class="row"><div class="t tot">الإجمالي</div><div class="v tot">${fmt(s)}</div></div>`}</div>`};
   let body='';
   S.groups.forEach((g,i)=>body+=sec(g.title,g.items,g.inTotal!==false,i));
   const rest=activeAccounts().filter(a=>!used.has(a)).map(acc=>({acc}));
@@ -569,9 +579,17 @@ $('bBal').onclick=()=>{
   const arch=(S.archived||[]);
   if(arch.length)body+=`<div class="grp">${ARCH} · محفوظة ولا تدخل في الإجمالي</div><div class="list">${arch.map(a=>`<div class="row" data-x="acc" data-a="${esc(a)}"><div class="t"><div style="color:var(--sec)">${esc(label(a))}</div></div><div class="v" style="color:var(--sec)">${fmt(bal[a]||0)}</div></div>`).join('')}</div>`;
   const nx=activeAccounts().filter(a=>!inGrand(a)).length;
-  h+=`<div class="list" style="background:transparent"><div class="row" data-x="totsel" style="padding:4px"><div class="t"><div class="grp" style="margin:0">إجمالي الأصول</div><div class="big" style="margin:0">${fmt(grand)}</div></div><div style="color:var(--blue);font-size:14px;text-align:left">${nx?`${nx} خارج الإجمالي`:'كل الحسابات'}<br>اختيار ‹</div></div></div>`+body;
-  openSheet(h);
+  if(E)h+=`<div class="foot" style="margin-top:0">رتّب المجموعات بالأسهم بجانب عناوينها، والأوعية بالأسهم بجانبها. الترتيب نفسه يُستخدم في ملف Excel.</div>`;
+  else h+=`<div class="list" style="background:transparent"><div class="row" data-x="totsel" style="padding:4px"><div class="t"><div class="grp" style="margin:0">إجمالي الأصول</div><div class="big" style="margin:0">${fmt(grand)}</div></div><div style="color:var(--blue);font-size:14px;text-align:left">${nx?`${nx} خارج الإجمالي`:'كل الحسابات'}<br>اختيار ‹</div></div></div>`;
+  h+=body;openSheet(h);$('sheet').scrollTop=y;
 };
+function moveBalItem(acc,gi,d){
+  if(gi>=0){const it=S.groups[gi].items;const i=it.findIndex(x=>x.acc===acc);let j=i+d;while(j>=0&&j<it.length&&isArch(it[j].acc))j+=d;if(i<0||j<0||j>=it.length)return;[it[i],it[j]]=[it[j],it[i]]}
+  else{const rest=activeAccounts().filter(a=>groupIdx(a)<0);const i=rest.indexOf(acc),j=i+d;if(i<0||j<0||j>=rest.length)return;[rest[i],rest[j]]=[rest[j],rest[i]];
+    S.accounts=[...rest,...S.accounts.filter(a=>!rest.includes(a))]}
+  persist();$('bBal').onclick();
+}
+function moveGroup(gi,d){const j=gi+d;if(j<0||j>=S.groups.length)return;[S.groups[gi],S.groups[j]]=[S.groups[j],S.groups[gi]];persist();$('bBal').onclick()}
 function openAcc(acc){
   const all=S.tx.filter(t=>t.acc===acc),L=all.slice(-60).reverse();const b=balances()[acc]||0;const gi=groupIdx(acc);const A=esc(acc);
   const arch=isArch(acc);
