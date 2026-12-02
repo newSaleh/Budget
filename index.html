@@ -47,13 +47,15 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .ib svg{width:22px;height:22px}
 
 /* amount hero */
-.hero{position:relative;height:38vh;min-height:220px;max-height:340px;background:var(--card);border-radius:22px;margin-top:6px;
+.hero{position:relative;height:38vh;min-height:220px;max-height:340px;transition:height .25s ease,min-height .25s ease;background:var(--card);border-radius:22px;margin-top:6px;
   display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
 .hero .amt{display:flex;align-items:baseline;gap:6px;direction:ltr;font-variant-numeric:tabular-nums;font-weight:600;letter-spacing:-1px;
   font-size:clamp(44px,15vw,76px);line-height:1;transition:color .15s}
 .hero .amt.neg{color:var(--red)} .hero .amt.pos{color:var(--green)} .hero .amt.xfer{color:var(--blue)}
 .hero .amt .ph{color:var(--sec);opacity:.5}
 .hero .cur{font-size:18px;color:var(--sec);margin-top:8px}
+.compact .hero{height:150px;min-height:150px}
+.compact .hero .amt{font-size:52px}.compact .hero .cur{margin-top:2px}
 .hero input.real{position:absolute;inset:0;opacity:0;font-size:16px;width:100%;height:100%;border:0;caret-color:transparent;direction:ltr;text-align:right}
 .clr{position:absolute;bottom:12px;left:12px;z-index:2;width:34px;height:34px;border-radius:17px;background:var(--fill);color:var(--sec);font-size:17px;display:grid;place-items:center}
 .sign{position:absolute;top:12px;left:12px;display:flex;background:var(--fill);border-radius:10px;padding:2px;z-index:2}
@@ -106,6 +108,11 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .edrow input,.edrow select{flex:1;min-width:0;height:44px;border-radius:10px;border:0;background:var(--fill);padding:0 12px;font:inherit;font-size:16px;color:var(--label);outline:none;-webkit-appearance:none;appearance:none}
 .edrow #eAmt{direction:ltr;text-align:right;font-size:22px;font-weight:500;font-variant-numeric:tabular-nums}
 .sign.es{position:static;flex:none}
+.qn{display:flex;gap:6px;overflow-x:auto;margin-top:8px;padding-bottom:2px;scrollbar-width:none}.qn::-webkit-scrollbar{display:none}
+.qn button{flex:none;padding:6px 12px;border-radius:16px;background:var(--card);font-size:14px;color:var(--label);white-space:nowrap}
+.qn button:active{background:var(--fill)}
+.day{display:flex;justify-content:space-between;font-size:13px;color:var(--sec);padding:10px 16px 4px;background:var(--bg)}
+.list .day:first-child{padding-top:8px}
 .note input{flex:1;height:46px;border-radius:12px;border:0;background:var(--card);padding:0 14px;font-size:16px;outline:none}
 .save{width:100%;height:54px;margin-top:12px;border-radius:14px;background:var(--blue);color:#fff;font-size:17px;font-weight:500;transition:opacity .15s}
 .save:disabled{opacity:.35}
@@ -146,9 +153,10 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .big{font-size:28px;font-weight:700;direction:ltr;text-align:right;font-variant-numeric:tabular-nums;margin:2px 4px 0}
 
 /* toast */
-.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 20px);transform:translate(-50%,140%);background:rgba(30,30,32,.94);color:#fff;
-  border-radius:14px;padding:12px 16px;display:flex;gap:16px;align-items:center;font-size:15px;z-index:30;transition:transform .3s cubic-bezier(.2,.9,.3,1);white-space:nowrap}
-.toast.on{transform:translate(-50%,0)}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 20px);transform:translate(-50%,calc(100% + 40px + env(safe-area-inset-bottom)));opacity:0;visibility:hidden;pointer-events:none;
+  background:rgba(30,30,32,.94);color:#fff;border-radius:14px;padding:12px 16px;display:flex;gap:16px;align-items:center;font-size:15px;z-index:30;
+  transition:transform .3s cubic-bezier(.2,.9,.3,1),opacity .25s,visibility 0s .3s;white-space:nowrap}
+.toast.on{transform:translate(-50%,0);opacity:1;visibility:visible;pointer-events:auto;transition:transform .3s cubic-bezier(.2,.9,.3,1),opacity .2s,visibility 0s}
 .toast button{color:#64d2ff;font-weight:600}
 @media (prefers-color-scheme:dark){.toast{background:rgba(72,72,76,.97)}}
 .hidden{display:none!important}
@@ -187,6 +195,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
   <div class="accts" id="accts"></div>
 
   <div class="note"><input id="note" placeholder="ملاحظة (اختياري)" list="notes" autocomplete="off" enterkeyhint="done"></div>
+  <div class="qn" id="qn"></div>
   <datalist id="notes"></datalist>
   <button class="save" id="save" disabled>حفظ</button>
 
@@ -197,13 +206,13 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 <div class="scrim" id="scrim"></div>
 <div class="sheet" id="sheet"><div class="grab"></div><div id="sheetC"></div></div>
 <div class="toast" id="toast"><span id="toastT"></span><button id="toastB">تراجع</button></div>
-<input type="file" id="file" accept=".numbers,.xlsx,.csv,application/vnd.apple.numbers,application/x-iwork-numbers-sffnumbers,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" class="hidden">
+<input type="file" id="file" class="hidden">
 
 <script>
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v10';
+const REV=KEY+'.rev',VER='v11';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -318,6 +327,7 @@ function renderAccts(){
   else if(showAll&&list.length>N+2)h+=`<button class="ac more" data-more="0">أقل</button>`;
   h+=`<button class="ac more" data-new="1">＋ وعاء</button>`;
   $('accts').innerHTML=h;
+  renderQuick();
   $('hint').textContent=mode==='one'?'اختر الحساب':mode==='xfer'?'اختر الحساب المحوَّل منه ثم المحوَّل إليه':'اختر الحسابين';
   validate();
 }
@@ -350,6 +360,9 @@ inp.addEventListener('keydown',e=>{toEnd();if(e.key==='Enter'){inp.blur();if(!$(
 /* the field is invisible: always keep the caret at the end so delete works */
 function toEnd(){const n=inp.value.length;try{if(inp.selectionStart!==n||inp.selectionEnd!==n)inp.setSelectionRange(n,n)}catch(e){}}
 for(const ev of ['focus','click','touchend','select'])inp.addEventListener(ev,()=>setTimeout(toEnd,0));
+/* while typing, shrink the amount box so vessels stay visible above the keyboard */
+inp.addEventListener('focus',()=>document.body.classList.add('compact'));
+inp.addEventListener('blur',()=>setTimeout(()=>{if(!inp.value&&document.activeElement!==inp)document.body.classList.remove('compact')},400));
 document.addEventListener('selectionchange',()=>{if(document.activeElement===inp)toEnd()});
 $('clr').onclick=e=>{e.stopPropagation();inp.value='';renderAmt();validate();inp.focus()};
 $('note').addEventListener('keydown',e=>{if(e.key==='Enter'){$('note').blur();if(!$('save').disabled)save()}});
@@ -375,7 +388,7 @@ function save(){
   S.tx.push(...add);persist();lastBatch={add};
   inp.value='';$('note').value='';when=null;$('whenI').value='';renderWhen();
   sel=[];sign=-1;for(const x of $('sign').children)x.classList.toggle('on',x.dataset.s==='-1');
-  if(navigator.vibrate)navigator.vibrate(10);
+  if(navigator.vibrate)navigator.vibrate(10);document.body.classList.remove('compact');
   renderAll();toast('تم الحفظ ✓',()=>{const ids=new Set(add.map(x=>x.id));S.tx=S.tx.filter(t=>!ids.has(t.id));persist();renderAll()});
 }
 $('save').onclick=save;
@@ -397,15 +410,31 @@ function rowHTML(t,withAcc=true){
 function renderList(){
   const L=S.tx.slice(-40).reverse();
   $('cnt').textContent=S.tx.length?'· '+S.tx.length.toLocaleString('en-US'):'';$('bAll').classList.toggle('hidden',!S.tx.length);
-  $('list').innerHTML=L.length?L.map(t=>rowHTML(t)).join(''):
+  $('list').innerHTML=L.length?byDay(L):
    `<div class="empty">لا توجد حركات بعد.<br>استورد ملفك (Numbers أو Excel) لتبدأ برصيدك الحالي،<br>أو أضف حسابًا وابدأ مباشرة.<br><button id="bImp0">استيراد ملفك (Numbers أو Excel)</button></div>`;
   const b=$('bImp0');if(b)b.onclick=()=>$('file').click();
 }
+function dayName(d){const t=new Date(),k=x=>x.toDateString();const y=new Date(t-86400000);const D=new Date(d);
+  return k(D)===k(t)?'اليوم':k(D)===k(y)?'أمس':D.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn',{weekday:'long',day:'numeric',month:'long'})}
+function byDay(L){ // rows grouped under day headers with that day's spending (linked transfers excluded)
+  let h='',cur='';const spent={};for(const t of S.tx)if(!t.g&&t.a<0){const k=t.d.slice(0,10);spent[k]=(spent[k]||0)-t.a}
+  for(const t of L){const k=t.d.slice(0,10);if(k!==cur){cur=k;h+=`<div class="day"><span>${dayName(k+'T12:00')}</span><span>${spent[k]?'الخارج '+fmt(-spent[k]):''}</span></div>`}h+=rowHTML(t)}
+  return h}
 $('list').onclick=e=>{const r=e.target.closest('.row');if(r)openTx(r.dataset.id)};
 function renderNotes(){
   const c={};for(const t of S.tx.slice(-400))if(t.n)c[t.n.trim()]=(c[t.n.trim()]||0)+1;
   $('notes').innerHTML=Object.keys(c).sort((a,b)=>c[b]-c[a]).slice(0,40).map(n=>`<option value="${esc(n)}">`).join('');
 }
+function renderQuick(){ // frequent notes, for the selected vessel first
+  const acc=sel[0],c={};S.tx.slice(-500).forEach((t,i)=>{if(!t.n||t.g)return;const n=t.n.trim();if(!n||n.length>24||n==='تحويل')return;c[n]=(c[n]||0)+1+(acc&&t.acc===acc?5:0)});
+  const top=Object.keys(c).sort((a,b)=>c[b]-c[a]).slice(0,8);const cur=$('note').value.trim();
+  $('qn').innerHTML=top.filter(n=>n!==cur).map(n=>`<button data-n="${esc(n)}">${esc(n)}</button>`).join('');
+}
+$('qn').onclick=e=>{const b=e.target.closest('button');if(!b)return;const n=b.dataset.n;$('note').value=n;
+  if(mode==='one'&&!sel.length){const c={};for(const t of S.tx.slice(-500))if((t.n||'').trim()===n&&!isArch(t.acc))c[t.acc]=(c[t.acc]||0)+1;
+    const best=Object.keys(c).sort((a,b)=>c[b]-c[a])[0];if(best)sel=[best]}
+  renderAccts();renderFlow();if(!amount())inp.focus()};
+$('note').addEventListener('input',()=>renderQuick());
 function renderAll(){renderAmt();renderAccts();renderList();renderNotes();renderRemind()}
 
 /* ============ sheets ============ */
