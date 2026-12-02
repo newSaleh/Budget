@@ -10,6 +10,8 @@
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
@@ -122,6 +124,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .sheet h2 button{font-size:17px;font-weight:400;color:var(--blue)}
 .grp{font-size:13px;color:var(--sec);margin:18px 16px 6px}
 .tot{font-weight:600}
+.gh{display:flex;justify-content:space-between;align-items:center}.gh button{color:var(--blue);font-size:13px}
 .act{display:block;width:100%;text-align:right;padding:14px 16px;color:var(--blue)}
 .act+.act{border-top:.5px solid var(--sep)}
 .act.d{color:var(--red)}
@@ -146,6 +149,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
     <button class="ib" id="bBal" aria-label="الأرصدة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></button>
   </div>
 
+  <div class="remind hidden" id="where"><span class="dot" style="background:var(--blue)"></span><div>تفتحه الآن من Safari. للاستخدام اليومي افتحه من <b>أيقونة الشاشة الرئيسية</b>، فبياناتهما منفصلة.</div></div>
   <div class="remind hidden" id="remind"><span class="dot"></span><div id="remindT"></div><button class="l" id="remindL">لاحقًا</button><button id="remindB">نسخة الآن</button></div>
   <div class="hero" id="hero">
     <div class="sign" id="sign"><button class="m on" data-s="-1">−</button><button class="p" data-s="1">+</button></div>
@@ -185,12 +189,25 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
+const REV=KEY+'.rev',VER='v5';
 let S=load();
 function load(){
-  try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx))return s}catch(e){}
-  return {tx:[],accounts:[],groups:[]};
+  try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
+  return {tx:[],accounts:[],groups:[],rev:+localStorage.getItem(REV)||0};
 }
-function persist(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('تعذّر الحفظ: '+e.message)}}
+function storedRev(){try{return +localStorage.getItem(REV)||0}catch(e){return 0}}
+/* always work on the latest saved copy (another tab / window may have written) */
+function sync(){if(storedRev()!==(S.rev||0)){S=load();if(typeof renderAll==='function'){renderAll();closeSheet()}return true}return false}
+function persist(){
+  try{
+    if(storedRev()!==(S.rev||0)){ // someone else saved meanwhile: never overwrite newer data
+      S=load();renderAll();closeSheet();alert('تم تحديث البيانات من نافذة أخرى. أعد المحاولة.');return false}
+    S.rev=(S.rev||0)+1;localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(REV,String(S.rev));return true
+  }catch(e){alert('تعذّر الحفظ: '+e.message);return false}}
+window.addEventListener('storage',e=>{if(e.key===REV)sync()});
+document.addEventListener('pointerdown',sync,true);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+window.addEventListener('pageshow',sync);
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 /* tx: {id, d:"YYYY-MM-DDTHH:MM", a:number, acc:string, n:string, g?:linkId} */
 
@@ -204,18 +221,22 @@ const localISO=dt=>`${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate
 
 /* ============ derived ============ */
 function balances(){const b={};for(const t of S.tx)b[t.acc]=(b[t.acc]||0)+t.a;return b}
-function allAccounts(){
-  const set=new Set(S.accounts);for(const t of S.tx)set.add(t.acc);
+function allAccounts(){ // including deleted (archived)
+  const set=new Set(S.accounts);for(const g of S.groups)for(const it of g.items)set.add(it.acc);for(const t of S.tx)set.add(t.acc);
   return [...set].filter(Boolean);
 }
+const ARCH='الأوعية المحذوفة';
+const isArch=a=>(S.archived||[]).includes(a);
+const activeAccounts=()=>allAccounts().filter(a=>!isArch(a));
+const groupIdx=acc=>S.groups.findIndex(g=>g.items.some(it=>it.acc===acc));
 function byUsage(){ // most-used (recent use counts more)
   const score={};const n=S.tx.length;
   S.tx.forEach((t,i)=>{score[t.acc]=(score[t.acc]||0)+1+ (i>n-60?3:0)});
-  return allAccounts().sort((a,b)=>(score[b]||0)-(score[a]||0));
+  return activeAccounts().sort((a,b)=>(score[b]||0)-(score[a]||0));
 }
 function ranked(){ // manual order if set, new accounts appended by usage
   if(!Array.isArray(S.order))return byUsage();
-  const all=new Set(allAccounts());const o=S.order.filter(a=>all.has(a));
+  const all=new Set(activeAccounts());const o=S.order.filter(a=>all.has(a));
   return o.concat(byUsage().filter(a=>!o.includes(a)));
 }
 const norm=s=>String(s).replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[\u064B-\u0652]/g,'').toLowerCase();
@@ -379,8 +400,19 @@ $('sheetC').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if
   else if(x==='grp'){for(const c of b.parentNode.children)c.classList.toggle('sel',c===b)}
   else if(x==='addacc')addAcc();
   else if(x==='ren')renameAcc(b.dataset.a);
-  else if(x==='rmacc')removeAcc(b.dataset.a);
-  else if(x==='wipe'){if(confirm('سيُحذف كل شيء من هذا الجهاز. هل صدّرت نسخة؟')&&confirm('متأكد؟')){S={tx:[],accounts:[],groups:[]};persist();closeSheet();renderAll()}}
+  else if(x==='rmacc')archiveAcc(b.dataset.a);
+  else if(x==='restore')restoreAcc(b.dataset.a);
+  else if(x==='purge')purgeAcc(b.dataset.a);
+  else if(x==='gmove')openMove(b.dataset.a);
+  else if(x==='mvto')moveTo(b.dataset.a,+b.dataset.g);
+  else if(x==='gnew')newGroup(b.dataset.a);
+  else if(x==='gedit')openGroup(+b.dataset.g);
+  else if(x==='gren')renameGroup(+b.dataset.g);
+  else if(x==='gtot')toggleTotal(+b.dataset.g);
+  else if(x==='gdel')deleteGroup(+b.dataset.g);
+  else if(x==='bal')$('bBal').onclick();
+  else if(x==='unimp')undoImport();
+  else if(x==='wipe'){if(confirm('سيُحذف كل شيء من هذا الجهاز. هل صدّرت نسخة؟')&&confirm('متأكد؟')){const r=S.rev;S={tx:[],accounts:[],groups:[],rev:r};persist();closeSheet();renderAll()}}
 });
 function openTx(id){
   const t=S.tx.find(x=>x.id===id);if(!t)return;
@@ -391,22 +423,69 @@ function openTx(id){
 }
 $('bBal').onclick=()=>{
   const bal=balances();const used=new Set();let h='<h2>الأرصدة<button data-x="close">تم</button></h2>';let grand=0;
-  const sec=(title,items,inTotal)=>{let s=0,rows='';for(const it of items){used.add(it.acc);const v=bal[it.acc]||0;s+=v;
+  const sec=(title,items,inTotal,gi)=>{let s=0,rows='';for(const it of items){used.add(it.acc);if(isArch(it.acc))continue;const v=bal[it.acc]||0;s+=v;
       rows+=`<div class="row" data-x="acc" data-a="${esc(it.acc)}"><div class="t"><div>${esc(it.label||it.acc)}</div></div><div class="v">${fmt(v)}</div></div>`}
     if(inTotal)grand+=s;
-    return `<div class="grp">${esc(title)}</div><div class="list">${rows}<div class="row"><div class="t tot">الإجمالي</div><div class="v tot">${fmt(s)}</div></div></div>`};
+    return `<div class="grp gh"><span>${esc(title)}${inTotal?'':' · خارج الإجمالي'}</span>${gi>=0?`<button data-x="gedit" data-g="${gi}">تعديل</button>`:''}</div><div class="list">${rows||'<div class="empty" style="padding:14px">فارغة</div>'}<div class="row"><div class="t tot">الإجمالي</div><div class="v tot">${fmt(s)}</div></div></div>`};
   let body='';
-  for(const g of S.groups)body+=sec(g.title,g.items,g.inTotal!==false);
-  const rest=allAccounts().filter(a=>!used.has(a)).map(acc=>({acc}));
-  if(rest.length)body+=sec(S.groups.length?'أخرى':'الحسابات',rest,true);
+  S.groups.forEach((g,i)=>body+=sec(g.title,g.items,g.inTotal!==false,i));
+  const rest=activeAccounts().filter(a=>!used.has(a)).map(acc=>({acc}));
+  if(rest.length)body+=sec(S.groups.length?'بدون مجموعة':'الحسابات',rest,true,-1);
+  const arch=(S.archived||[]);
+  if(arch.length)body+=`<div class="grp">${ARCH} · محفوظة ولا تدخل في الإجمالي</div><div class="list">${arch.map(a=>`<div class="row" data-x="acc" data-a="${esc(a)}"><div class="t"><div style="color:var(--sec)">${esc(label(a))}</div></div><div class="v" style="color:var(--sec)">${fmt(bal[a]||0)}</div></div>`).join('')}</div>`;
   h+=`<div class="grp" style="margin-top:4px">إجمالي الأصول</div><div class="big">${fmt(grand)}</div>`+body;
   openSheet(h);
 };
 function openAcc(acc){
-  const L=S.tx.filter(t=>t.acc===acc).slice(-60).reverse();const b=balances()[acc]||0;
-  openSheet(`<h2>${esc(label(acc))}<button data-x="close">تم</button></h2><div class="big">${fmt(b)}</div>
+  const all=S.tx.filter(t=>t.acc===acc),L=all.slice(-60).reverse();const b=balances()[acc]||0;const gi=groupIdx(acc);const A=esc(acc);
+  const arch=isArch(acc);
+  openSheet(`<h2>${esc(label(acc))}<button data-x="close">تم</button></h2>
+   ${arch?`<div class="foot" style="margin:0 4px 8px;color:var(--orange)">هذا الوعاء محذوف ومحفوظ: لا يظهر في الإدخال ولا يدخل في الإجمالي، وحركاته باقية.</div>`:''}
+   <div class="big">${fmt(b)}</div>
+   ${arch?`<div class="list" style="margin-top:16px"><button class="act" data-x="restore" data-a="${A}">استعادة الوعاء</button><button class="act d" data-x="purge" data-a="${A}">حذف نهائي (${all.length} حركة)</button></div>`
+   :`<div class="list" style="margin-top:16px"><div class="row" data-x="gmove" data-a="${A}"><div class="t">المجموعة</div><div style="color:var(--sec)">${gi>=0?esc(S.groups[gi].title):'بدون مجموعة'} ‹</div></div></div>`}
    <div class="grp">آخر الحركات</div><div class="list">${L.map(t=>rowHTML(t,false).replace('class="row"','class="row" data-x="tx"')).join('')||'<div class="empty">لا شيء</div>'}</div>
-   <div class="list" style="margin-top:16px"><button class="act" data-x="ren" data-a="${esc(acc)}">تعديل الاسم</button><button class="act d" data-x="rmacc" data-a="${esc(acc)}">حذف الوعاء</button></div>`);
+   ${arch?'':`<div class="list" style="margin-top:16px"><button class="act" data-x="ren" data-a="${A}">تعديل الاسم</button><button class="act d" data-x="rmacc" data-a="${A}">حذف الوعاء</button></div>`}`);
+}
+/* groups */
+function openMove(acc){
+  const gi=groupIdx(acc),A=esc(acc);
+  openSheet(`<h2>نقل «${esc(label(acc))}»<button data-x="acc" data-a="${A}">رجوع</button></h2>
+   <div class="list">${S.groups.map((g,i)=>`<button class="act" data-x="mvto" data-a="${A}" data-g="${i}" style="color:var(--label)">${i===gi?'✓ ':''}${esc(g.title)}</button>`).join('')}
+   <button class="act" data-x="mvto" data-a="${A}" data-g="-1" style="color:var(--label)">${gi<0?'✓ ':''}بدون مجموعة</button></div>
+   <div class="list" style="margin-top:16px"><button class="act" data-x="gnew" data-a="${A}">＋ مجموعة جديدة</button></div>`);
+}
+function moveTo(acc,g){
+  const old=S.groups.flatMap(x=>x.items).find(it=>it.acc===acc)||{acc,label:acc};
+  for(const x of S.groups)x.items=x.items.filter(it=>it.acc!==acc);
+  if(g>=0&&S.groups[g]){S.groups[g].items.push(old);S.accounts=S.accounts.filter(a=>a!==acc)}
+  else if(!S.accounts.includes(acc))S.accounts.push(acc);
+  persist();renderAll();openAcc(acc);toast(g>=0?'نُقل إلى «'+S.groups[g].title+'»':'نُقل: بدون مجموعة');
+}
+function newGroup(acc){
+  const t=(prompt('اسم المجموعة الجديدة:')||'').trim();if(!t)return;
+  if(S.groups.some(g=>g.title===t)||t===ARCH){alert('يوجد مجموعة بهذا الاسم');return}
+  S.groups.push({title:t,items:[],inTotal:true});persist();
+  if(acc)moveTo(acc,S.groups.length-1);else{renderAll();$('bBal').onclick()}
+}
+function openGroup(i){
+  const g=S.groups[i];if(!g)return;const n=g.items.filter(it=>!isArch(it.acc)).length;
+  openSheet(`<h2>${esc(g.title)}<button data-x="bal">رجوع</button></h2>
+   <div class="list"><button class="act" data-x="gren" data-g="${i}">تعديل اسم المجموعة</button>
+   <button class="act" data-x="gtot" data-g="${i}" style="display:flex;justify-content:space-between;color:var(--label)"><span>تُحتسب في الإجمالي الكلي</span><span style="color:var(--blue)">${g.inTotal!==false?'نعم':'لا'}</span></button></div>
+   <div class="foot">فيها ${n} وعاء. لنقل وعاء من مجموعة لأخرى: اضغط على الوعاء ثم «المجموعة».</div>
+   <div class="list" style="margin-top:16px"><button class="act" data-x="gnew">＋ مجموعة جديدة</button><button class="act d" data-x="gdel" data-g="${i}">حذف المجموعة</button></div>`);
+}
+function renameGroup(i){
+  const g=S.groups[i];const t=(prompt('اسم المجموعة:',g.title)||'').trim();if(!t||t===g.title)return;
+  if(S.groups.some(x=>x.title===t)||t===ARCH){alert('يوجد مجموعة بهذا الاسم');return}
+  g.title=t;persist();renderAll();openGroup(i);toast('تم تغيير الاسم');
+}
+function toggleTotal(i){const g=S.groups[i];g.inTotal=g.inTotal===false;persist();openGroup(i)}
+function deleteGroup(i){
+  const g=S.groups[i];if(!confirm(`حذف مجموعة «${g.title}»؟\nأوعيتها لن تُحذف، بل تصبح «بدون مجموعة».`))return;
+  for(const it of g.items)if(!S.accounts.includes(it.acc))S.accounts.push(it.acc);
+  S.groups.splice(i,1);persist();renderAll();$('bBal').onclick();
 }
 /* accounts management */
 function openNewAcc(){
@@ -420,7 +499,7 @@ function openNewAcc(){
 }
 function addAcc(){
   const v=($('naName').value||'').trim();if(!v)return $('naName').focus();
-  if(allAccounts().includes(v)){alert('هذا الوعاء موجود');return}
+  if(allAccounts().includes(v)){alert(isArch(v)?'يوجد وعاء محذوف بهذا الاسم، يمكنك استعادته من شاشة الأرصدة.':'هذا الوعاء موجود');return}
   const g=+(($('sheetC').querySelector('[data-x="grp"].sel')||{}).dataset?.g??-1);
   if(g>=0&&S.groups[g])S.groups[g].items.push({acc:v,label:v});else S.accounts.push(v);
   persist();closeSheet();sel=mode==='one'?[v]:[...sel.slice(0,1),v].slice(-2);showAll=true;renderAll();toast('أُضيف «'+v+'»');
@@ -432,14 +511,28 @@ function renameAcc(acc){
   for(const g of S.groups){for(const it of g.items)if(it.acc===acc){it.acc=n;it.label=n}
     const seen=new Set();g.items=g.items.filter(it=>!seen.has(it.acc)&&seen.add(it.acc))}
   S.accounts=[...new Set(S.accounts.map(a=>a===acc?n:a))];sel=sel.map(a=>a===acc?n:a);if(S.order)S.order=[...new Set(S.order.map(a=>a===acc?n:a))];
+  if(S.archived)S.archived=[...new Set(S.archived.map(a=>a===acc?n:a))];
   persist();renderAll();openAcc(n);
 }
-function removeAcc(acc){
-  const c=S.tx.filter(t=>t.acc===acc).length;
-  if(c){alert(`لا يمكن حذف وعاء عليه ${c} حركة. احذف حركاته أولًا أو غيّر اسمه.`);return}
-  if(!confirm('حذف «'+label(acc)+'»؟'))return;
-  S.accounts=S.accounts.filter(a=>a!==acc);for(const g of S.groups)g.items=g.items.filter(it=>it.acc!==acc);
-  sel=sel.filter(a=>a!==acc);if(S.order)S.order=S.order.filter(a=>a!==acc);persist();closeSheet();renderAll();
+function archiveAcc(acc){ // soft delete: hidden, data kept, restorable
+  const bal=r2(balances()[acc]||0);
+  if(!confirm(`حذف «${label(acc)}»؟\n\nلن تُحذف حركاته، وسيُحفظ في «${ARCH}» داخل شاشة الأرصدة ويمكنك استعادته متى شئت.${bal?`\n\nتنبيه: رصيده ${fmt(bal)} لن يدخل في الإجمالي.`:''}`))return;
+  S.archived=[...new Set([...(S.archived||[]),acc])];if(!S.accounts.includes(acc)&&groupIdx(acc)<0)S.accounts.push(acc);
+  sel=sel.filter(a=>a!==acc);persist();closeSheet();renderAll();
+  toast('حُذف «'+label(acc)+'»',()=>restoreAcc(acc,true));
+}
+function restoreAcc(acc,quiet){
+  S.archived=(S.archived||[]).filter(a=>a!==acc);persist();renderAll();
+  if(!quiet){openAcc(acc);toast('استُعيد «'+label(acc)+'»')}
+}
+function purgeAcc(acc){
+  const n=S.tx.filter(t=>t.acc===acc).length;
+  if(!confirm(`حذف «${label(acc)}» نهائيًا مع ${n} حركة؟\nلا يمكن التراجع بعد إغلاق التنبيه.`))return;
+  const snap=JSON.stringify(S);
+  S.tx=S.tx.filter(t=>t.acc!==acc);S.accounts=S.accounts.filter(a=>a!==acc);for(const g of S.groups)g.items=g.items.filter(it=>it.acc!==acc);
+  S.archived=(S.archived||[]).filter(a=>a!==acc);if(S.order)S.order=S.order.filter(a=>a!==acc);
+  persist();closeSheet();renderAll();
+  toast('حُذف نهائيًا',()=>{const r=S.rev;S=JSON.parse(snap);S.rev=r;persist();renderAll()});
 }
 /* all transactions + search */
 function openAll(){
@@ -458,7 +551,8 @@ $('sheetC').addEventListener('click',e=>{const r=e.target.closest('[data-x="tx"]
 $('bMenu').onclick=()=>openSheet(`<h2>القائمة<button data-x="close">تم</button></h2>
   <div class="list"><button class="act" data-x="exp">تنزيل ملف Excel (نسخة اليوم)</button><button class="act" data-x="csv">تنزيل CSV</button><button class="act" data-x="imp">استيراد ملف Numbers / Excel / CSV</button></div>
   <div class="foot">آخر نسخة احتياطية: <b>${S.lastExport?fmtDay(S.lastExport):'لا توجد بعد'}</b><br>اسم الملف يحمل تاريخ اليوم، مثل ${'SalehExpenses-'+localISO(new Date()).slice(0,10)+'.xlsx'}<br>بياناتك محفوظة على هذا الجهاز فقط ولا تُرسل لأي مكان. الاستيراد يستبدل البيانات الحالية بمحتوى الملف.</div>
-  <div class="list" style="margin-top:16px"><button class="act" data-x="ord">ترتيب الأوعية</button></div>
+  <div class="list" style="margin-top:16px"><button class="act" data-x="ord">ترتيب الأوعية</button><button class="act" data-x="gnew">＋ مجموعة جديدة</button>${(()=>{try{const x=JSON.parse(localStorage.getItem(KEY+'.beforeImport'));return x?`<button class="act" data-x="unimp">استعادة البيانات كما كانت قبل آخر استيراد (${fmtDay(x.at)})</button>`:''}catch(e){return ''}})()}</div>
+  <div class="foot">الإصدار ${VER}${standalone()?'':' · مفتوح من المتصفح'}</div>
   <div class="list" style="margin-top:16px"><button class="act d" data-x="wipe">مسح كل البيانات من هذا الجهاز</button></div>`);
 
 /* toast */
@@ -516,9 +610,11 @@ function exportXlsx(){
   // balances
   const bal=balances(),br=[];let r=1;const SN="'الحركات'";const totals=[];
   br.push([cell(r,0,'لوحة الأرصدة',5)]);r++;br.push([]);r++;
-  const used=new Set();const groups=S.groups.map(g=>({...g}));
-  const rest=allAccounts().filter(a=>!S.groups.some(g=>g.items.some(it=>it.acc===a)));
-  if(rest.length)groups.push({title:S.groups.length?'أخرى':'الأرصدة',items:rest.map(acc=>({acc})),inTotal:true});
+  const groups=S.groups.map(g=>({...g,items:g.items.filter(it=>!isArch(it.acc))}));
+  const rest=activeAccounts().filter(a=>groupIdx(a)<0);
+  if(rest.length)groups.push({title:S.groups.length?'بدون مجموعة':'الأرصدة',items:rest.map(acc=>({acc})),inTotal:true});
+  const arch=S.archived||[];
+  if(arch.length)groups.push({title:ARCH,inTotal:false,items:arch.map(acc=>{const gi=groupIdx(acc);return {acc,label:label(acc),note:gi>=0?S.groups[gi].title:''}})});
   for(const g of groups){
     br.push([cell(r,0,g.title,3)]);r++;br.push([cell(r,0,'الوعاء',3),cell(r,1,'الرصيد',3),cell(r,2,'ملاحظة',3)]);r++;
     const first=r;let s=0;
@@ -556,9 +652,17 @@ async function download(blob,name){
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const res=/\.csv$/i.test(f.name)?parseCsv(await f.text()):/\.numbers$/i.test(f.name)?await parseNumbers(await f.arrayBuffer()):await parseXlsx(await f.arrayBuffer());
     if(!res.tx.length)throw new Error('لم أجد حركات (أعمدة: التاريخ، المبلغ، الوعاء، ملاحظة)');
+    sync();
     const b={};for(const t of res.tx)b[t.acc]=(b[t.acc]||0)+t.a;
-    if(!confirm(`وجدت ${res.tx.length} حركة في ${Object.keys(b).length} حساب.\nسيتم استبدال بيانات هذا الجهاز بها. متابعة؟`))return;
-    S={tx:res.tx,accounts:[],groups:res.groups||[],lastExport:Date.now()};persist();renderAll();toast('تم الاستيراد ✓');
+    let groups=res.groups||[],archived=[];const ag=groups.find(g=>g.title===ARCH);
+    if(ag){groups=groups.filter(g=>g!==ag);for(const it of ag.items){archived.push(it.acc);const home=groups.find(g=>g.title===it.note);if(home&&!home.items.some(x=>x.acc===it.acc))home.items.push({acc:it.acc,label:it.label})}}
+    const maxD=L=>L.reduce((m,t)=>t.d>m?t.d:m,'');const fd=maxD(res.tx),cd=maxD(S.tx);
+    let msg=`وجدت ${res.tx.length} حركة في ${Object.keys(b).length} حساب.\nآخر حركة في الملف: ${fd.replace('T',' ')}`;
+    if(S.tx.length){msg+=`\nآخر حركة في التطبيق: ${cd.replace('T',' ')}`;
+      if(fd<cd||res.tx.length<S.tx.length)msg=`⚠️ انتبه: هذا الملف أقدم من بياناتك الحالية!\n\n`+msg+`\n\nلو تابعت ستفقد الحركات الأحدث (يمكنك التراجع من القائمة).`}
+    if(!confirm(msg+`\n\nسيتم استبدال بيانات هذا الجهاز بمحتوى الملف. متابعة؟`))return;
+    try{if(S.tx.length)localStorage.setItem(KEY+'.beforeImport',JSON.stringify({at:Date.now(),S}))}catch(e){}
+    const r=S.rev;S={tx:res.tx,accounts:[],groups,archived,lastExport:Date.now(),rev:r};persist();renderAll();toast('تم الاستيراد ✓');
   }catch(err){alert('تعذّر الاستيراد: '+err.message)}
 };
 function excelDate(v){ // serial -> local ISO
@@ -690,10 +794,20 @@ async function parseNumbers(buf){
 
 
 /* ============ boot ============ */
+/* ============ import undo, where, updates ============ */
+function undoImport(){
+  let x;try{x=JSON.parse(localStorage.getItem(KEY+'.beforeImport'))}catch(e){}
+  if(!x||!confirm('استبدال البيانات الحالية بالنسخة التي كانت قبل آخر استيراد؟'))return;
+  const cur=JSON.stringify({at:Date.now(),S});const r=S.rev;S=x.S;S.rev=r;persist();
+  try{localStorage.setItem(KEY+'.beforeImport',cur)}catch(e){}closeSheet();renderAll();toast('تمت الاستعادة');
+}
+function standalone(){return navigator.standalone===true||matchMedia('(display-mode: standalone)').matches}
+if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&!standalone())$('where').classList.remove('hidden');
+
 /* ============ backup reminder ============ */
 const DAY=86400000;
 const fmtDay=ms=>{const d=new Date(ms);return d.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn',{weekday:'long',day:'numeric',month:'long'})};
-async function backup(fn){const ok=await fn();if(ok){S.lastExport=Date.now();S.snooze=0;persist();renderRemind();toast('حُفظت نسخة اليوم ✓')}}
+async function backup(fn){sync();const ok=await fn();sync();if(ok){S.lastExport=Date.now();S.snooze=0;persist();renderRemind();toast('حُفظت نسخة اليوم ✓')}}
 function renderRemind(){
   const now=Date.now(),last=S.lastExport||0;
   const due=S.tx.length&&now-last>=7*DAY&&now>(S.snooze||0);
@@ -721,7 +835,14 @@ function openOrder(){
 function moveAcc(i,d){const o=ranked();const j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];S.order=o;persist();renderAccts();
   const y=$('sheet').scrollTop;openOrder();$('sheet').scrollTop=y}
 renderWhen();renderAll();renderRemind();
-if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)reg.update().catch(()=>{})})}).catch(()=>{});
+  let had=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had){had=true;return}
+    const busy=$('inp').value||$('note').value||$('sheet').classList.contains('on');
+    if(!busy)location.reload();else toast('يوجد تحديث للتطبيق، سيُطبّق عند الفتح القادم')});
+}
 </script>
 </body>
 </html>
