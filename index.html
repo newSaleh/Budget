@@ -134,6 +134,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .sheet h2 button{font-size:17px;font-weight:400;color:var(--blue)}
 .grp{font-size:13px;color:var(--sec);margin:18px 16px 6px}
 .tot{font-weight:500}
+.ck{width:24px;height:24px;border-radius:12px;border:1.5px solid var(--sep);display:grid;place-items:center;font-size:14px;color:#fff;flex:none}.ck.on{background:var(--blue);border-color:var(--blue)}
 .gh{display:flex;justify-content:space-between;align-items:center}.gh button{color:var(--blue);font-size:13px}
 .act{display:block;width:100%;text-align:right;padding:14px 16px;color:var(--blue)}
 .act+.act{border-top:.5px solid var(--sep)}
@@ -199,7 +200,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v7';
+const REV=KEY+'.rev',VER='v8';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -239,6 +240,13 @@ const ARCH='الأوعية المحذوفة';
 const isArch=a=>(S.archived||[]).includes(a);
 const activeAccounts=()=>allAccounts().filter(a=>!isArch(a));
 const groupIdx=acc=>S.groups.findIndex(g=>g.items.some(it=>it.acc===acc));
+const MK='خارج الإجمالي';
+function inGrand(acc){ // does this vessel count in total assets?
+  if(isArch(acc))return false;
+  if(S.tot&&acc in S.tot)return S.tot[acc];
+  const gi=groupIdx(acc);return gi<0||S.groups[gi].inTotal!==false;
+}
+function setGrand(acc,v){S.tot=S.tot||{};const gi=groupIdx(acc);const def=gi<0||S.groups[gi].inTotal!==false;if(v===def)delete S.tot[acc];else S.tot[acc]=v}
 function byUsage(){ // most-used (recent use counts more)
   const score={};const n=S.tx.length;
   S.tx.forEach((t,i)=>{score[t.acc]=(score[t.acc]||0)+1+ (i>n-60?3:0)});
@@ -424,6 +432,10 @@ $('sheetC').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if
   else if(x==='gtot')toggleTotal(+b.dataset.g);
   else if(x==='gdel')deleteGroup(+b.dataset.g);
   else if(x==='bal')$('bBal').onclick();
+  else if(x==='totsel')openTotals();
+  else if(x==='tgl'){setGrand(b.dataset.a,!inGrand(b.dataset.a));persist();openTotals()}
+  else if(x==='tall'){for(const a of activeAccounts())setGrand(a,b.dataset.v==='1');persist();openTotals()}
+  else if(x==='atot'){setGrand(b.dataset.a,!inGrand(b.dataset.a));persist();openAcc(b.dataset.a)}
   else if(x==='unimp')undoImport();
   else if(x==='wipe'){if(confirm('سيُحذف كل شيء من هذا الجهاز. هل صدّرت نسخة؟')&&confirm('متأكد؟')){const r=S.rev;S={tx:[],accounts:[],groups:[],rev:r};persist();closeSheet();renderAll()}}
 });
@@ -471,17 +483,17 @@ function saveEdit(id){
 }
 $('bBal').onclick=()=>{
   const bal=balances();const used=new Set();let h='<h2>الأرصدة<button data-x="close">تم</button></h2>';let grand=0;
-  const sec=(title,items,inTotal,gi)=>{let s=0,rows='';for(const it of items){used.add(it.acc);if(isArch(it.acc))continue;const v=bal[it.acc]||0;s+=v;
-      rows+=`<div class="row" data-x="acc" data-a="${esc(it.acc)}"><div class="t"><div>${esc(it.label||it.acc)}</div></div><div class="v">${fmt(v)}</div></div>`}
-    if(inTotal)grand+=s;
-    return `<div class="grp gh"><span>${esc(title)}${inTotal?'':' · خارج الإجمالي'}</span>${gi>=0?`<button data-x="gedit" data-g="${gi}">تعديل</button>`:''}</div><div class="list">${rows||'<div class="empty" style="padding:14px">فارغة</div>'}<div class="row"><div class="t tot">الإجمالي</div><div class="v tot">${fmt(s)}</div></div></div>`};
+  const sec=(title,items,inTotal,gi)=>{let s=0,rows='';for(const it of items){used.add(it.acc);if(isArch(it.acc))continue;const v=bal[it.acc]||0;s+=v;const ing=inGrand(it.acc);if(ing)grand+=v;
+      rows+=`<div class="row" data-x="acc" data-a="${esc(it.acc)}"><div class="t"><div>${esc(it.label||it.acc)}</div>${ing?'':`<div class="s">${MK}</div>`}</div><div class="v"${ing?'':' style="color:var(--sec)"'}>${fmt(v)}</div></div>`}
+    return `<div class="grp gh"><span>${esc(title)}</span>${gi>=0?`<button data-x="gedit" data-g="${gi}">تعديل</button>`:''}</div><div class="list">${rows||'<div class="empty" style="padding:14px">فارغة</div>'}<div class="row"><div class="t tot">الإجمالي</div><div class="v tot">${fmt(s)}</div></div></div>`};
   let body='';
   S.groups.forEach((g,i)=>body+=sec(g.title,g.items,g.inTotal!==false,i));
   const rest=activeAccounts().filter(a=>!used.has(a)).map(acc=>({acc}));
   if(rest.length)body+=sec(S.groups.length?'بدون مجموعة':'الحسابات',rest,true,-1);
   const arch=(S.archived||[]);
   if(arch.length)body+=`<div class="grp">${ARCH} · محفوظة ولا تدخل في الإجمالي</div><div class="list">${arch.map(a=>`<div class="row" data-x="acc" data-a="${esc(a)}"><div class="t"><div style="color:var(--sec)">${esc(label(a))}</div></div><div class="v" style="color:var(--sec)">${fmt(bal[a]||0)}</div></div>`).join('')}</div>`;
-  h+=`<div class="grp" style="margin-top:4px">إجمالي الأصول</div><div class="big">${fmt(grand)}</div>`+body;
+  const nx=activeAccounts().filter(a=>!inGrand(a)).length;
+  h+=`<div class="list" style="background:transparent"><div class="row" data-x="totsel" style="padding:4px"><div class="t"><div class="grp" style="margin:0">إجمالي الأصول</div><div class="big" style="margin:0">${fmt(grand)}</div></div><div style="color:var(--blue);font-size:14px;text-align:left">${nx?`${nx} خارج الإجمالي`:'كل الحسابات'}<br>اختيار ‹</div></div></div>`+body;
   openSheet(h);
 };
 function openAcc(acc){
@@ -491,7 +503,8 @@ function openAcc(acc){
    ${arch?`<div class="foot" style="margin:0 4px 8px;color:var(--orange)">هذا الوعاء محذوف ومحفوظ: لا يظهر في الإدخال ولا يدخل في الإجمالي، وحركاته باقية.</div>`:''}
    <div class="big">${fmt(b)}</div>
    ${arch?`<div class="list" style="margin-top:16px"><button class="act" data-x="restore" data-a="${A}">استعادة الوعاء</button><button class="act d" data-x="purge" data-a="${A}">حذف نهائي (${all.length} حركة)</button></div>`
-   :`<div class="list" style="margin-top:16px"><div class="row" data-x="gmove" data-a="${A}"><div class="t">المجموعة</div><div style="color:var(--sec)">${gi>=0?esc(S.groups[gi].title):'بدون مجموعة'} ‹</div></div></div>`}
+   :`<div class="list" style="margin-top:16px"><div class="row" data-x="gmove" data-a="${A}"><div class="t">المجموعة</div><div style="color:var(--sec)">${gi>=0?esc(S.groups[gi].title):'بدون مجموعة'} ‹</div></div>
+     <div class="row" data-x="atot" data-a="${A}"><div class="t">يدخل في إجمالي الأصول</div><div style="color:var(--blue)">${inGrand(acc)?'نعم':'لا'}</div></div></div>`}
    <div class="grp">آخر الحركات</div><div class="list">${L.map(t=>rowHTML(t,false).replace('class="row"','class="row" data-x="tx"')).join('')||'<div class="empty">لا شيء</div>'}</div>
    ${arch?'':`<div class="list" style="margin-top:16px"><button class="act" data-x="ren" data-a="${A}">تعديل الاسم</button><button class="act d" data-x="rmacc" data-a="${A}">حذف الوعاء</button></div>`}`);
 }
@@ -516,11 +529,22 @@ function newGroup(acc){
   S.groups.push({title:t,items:[],inTotal:true});persist();
   if(acc)moveTo(acc,S.groups.length-1);else{renderAll();$('bBal').onclick()}
 }
+function openTotals(){
+  const sec=(title,accs)=>accs.length?`<div class="grp">${esc(title)}</div><div class="list">${accs.map(a=>{const on=inGrand(a);return `<button class="act" data-x="tgl" data-a="${esc(a)}" style="display:flex;justify-content:space-between;align-items:center;color:var(--label)"><span>${esc(label(a))}</span><span class="ck${on?' on':''}">${on?'✓':''}</span></button>`}).join('')}</div>`:'';
+  let body='';const used=new Set();
+  for(const g of S.groups){const a=g.items.map(i=>i.acc).filter(x=>!isArch(x));a.forEach(x=>used.add(x));body+=sec(g.title,a)}
+  body+=sec('بدون مجموعة',activeAccounts().filter(a=>!used.has(a)));
+  const y=$('sheet').classList.contains('on')&&$('sheetC').querySelector('.ck')?$('sheet').scrollTop:0;
+  openSheet(`<h2>حسابات إجمالي الأصول<button data-x="bal">تم</button></h2>
+   <div class="foot" style="margin-top:0">اختر الحسابات التي تدخل في «إجمالي الأصول». الأرصدة نفسها لا تتغير.</div>
+   <div class="list"><button class="act" data-x="tall" data-v="1">تحديد الكل</button><button class="act" data-x="tall" data-v="0">إلغاء تحديد الكل</button></div>${body}`);
+  $('sheet').scrollTop=y;
+}
 function openGroup(i){
   const g=S.groups[i];if(!g)return;const n=g.items.filter(it=>!isArch(it.acc)).length;
   openSheet(`<h2>${esc(g.title)}<button data-x="bal">رجوع</button></h2>
    <div class="list"><button class="act" data-x="gren" data-g="${i}">تعديل اسم المجموعة</button>
-   <button class="act" data-x="gtot" data-g="${i}" style="display:flex;justify-content:space-between;color:var(--label)"><span>تُحتسب في الإجمالي الكلي</span><span style="color:var(--blue)">${g.inTotal!==false?'نعم':'لا'}</span></button></div>
+   <button class="act" data-x="gtot" data-g="${i}" style="display:flex;justify-content:space-between;color:var(--label)"><span>تُحتسب في الإجمالي الكلي</span><span style="color:var(--blue)">${(()=>{const a=g.items.filter(it=>!isArch(it.acc)),k=a.filter(it=>inGrand(it.acc)).length;return k===a.length?'نعم':k?`جزئيًا (${k}/${a.length})`:'لا'})()}</span></button></div>
    <div class="foot">فيها ${n} وعاء. لنقل وعاء من مجموعة لأخرى: اضغط على الوعاء ثم «المجموعة».</div>
    <div class="list" style="margin-top:16px"><button class="act" data-x="gnew">＋ مجموعة جديدة</button><button class="act d" data-x="gdel" data-g="${i}">حذف المجموعة</button></div>`);
 }
@@ -529,7 +553,7 @@ function renameGroup(i){
   if(S.groups.some(x=>x.title===t)||t===ARCH){alert('يوجد مجموعة بهذا الاسم');return}
   g.title=t;persist();renderAll();openGroup(i);toast('تم تغيير الاسم');
 }
-function toggleTotal(i){const g=S.groups[i];g.inTotal=g.inTotal===false;persist();openGroup(i)}
+function toggleTotal(i){const g=S.groups[i];const all=g.items.every(it=>isArch(it.acc)||inGrand(it.acc));g.inTotal=!all;if(S.tot)for(const it of g.items)delete S.tot[it.acc];persist();openGroup(i)}
 function deleteGroup(i){
   const g=S.groups[i];if(!confirm(`حذف مجموعة «${g.title}»؟\nأوعيتها لن تُحذف، بل تصبح «بدون مجموعة».`))return;
   for(const it of g.items)if(!S.accounts.includes(it.acc))S.accounts.push(it.acc);
@@ -560,6 +584,7 @@ function renameAcc(acc){
     const seen=new Set();g.items=g.items.filter(it=>!seen.has(it.acc)&&seen.add(it.acc))}
   S.accounts=[...new Set(S.accounts.map(a=>a===acc?n:a))];sel=sel.map(a=>a===acc?n:a);if(S.order)S.order=[...new Set(S.order.map(a=>a===acc?n:a))];
   if(S.archived)S.archived=[...new Set(S.archived.map(a=>a===acc?n:a))];
+  if(S.tot&&acc in S.tot){S.tot[n]=S.tot[acc];delete S.tot[acc]}
   persist();renderAll();openAcc(n);
 }
 function archiveAcc(acc){ // soft delete: hidden, data kept, restorable
@@ -578,7 +603,7 @@ function purgeAcc(acc){
   if(!confirm(`حذف «${label(acc)}» نهائيًا مع ${n} حركة؟\nلا يمكن التراجع بعد إغلاق التنبيه.`))return;
   const snap=JSON.stringify(S);
   S.tx=S.tx.filter(t=>t.acc!==acc);S.accounts=S.accounts.filter(a=>a!==acc);for(const g of S.groups)g.items=g.items.filter(it=>it.acc!==acc);
-  S.archived=(S.archived||[]).filter(a=>a!==acc);if(S.order)S.order=S.order.filter(a=>a!==acc);
+  S.archived=(S.archived||[]).filter(a=>a!==acc);if(S.order)S.order=S.order.filter(a=>a!==acc);if(S.tot)delete S.tot[acc];
   persist();closeSheet();renderAll();
   toast('حُذف نهائيًا',()=>{const r=S.rev;S=JSON.parse(snap);S.rev=r;persist();renderAll()});
 }
@@ -666,12 +691,13 @@ function exportXlsx(){
   for(const g of groups){
     br.push([cell(r,0,g.title,3)]);r++;br.push([cell(r,0,'الوعاء',3),cell(r,1,'الرصيد',3),cell(r,2,'ملاحظة',3)]);r++;
     const first=r;let s=0;
-    for(const it of g.items){const v=r2(bal[it.acc]||0);s+=v;
-      br.push([cell(r,0,it.label||it.acc),cell(r,1,v,2,`SUMIF(${SN}!$C:$C,"${it.acc.replace(/"/g,'""')}",${SN}!$B:$B)`),cell(r,2,it.note||'')]);r++}
-    br.push([cell(r,0,'الإجمالي',3),cell(r,1,r2(s),4,`SUM(B${first}:B${r-1})`)]);if(g.inTotal!==false)totals.push([`B${r}`,s]);r++;br.push([]);r++;
+    for(const it of g.items){const v=r2(bal[it.acc]||0);s+=v;const ing=g.title!==ARCH&&inGrand(it.acc);if(ing)totals.push([`B${r}`,v]);
+      const nt=g.title===ARCH?(it.note||''):[it.note,ing?'':MK].filter(Boolean).join(' · ');
+      br.push([cell(r,0,it.label||it.acc),cell(r,1,v,2,`SUMIF(${SN}!$C:$C,"${it.acc.replace(/"/g,'""')}",${SN}!$B:$B)`),cell(r,2,nt)]);r++}
+    br.push([cell(r,0,'الإجمالي',3),cell(r,1,r2(s),4,`SUM(B${first}:B${r-1})`)]);r++;br.push([]);r++;
   }
-  const gt=r2(totals.reduce((a,x)=>a+x[1],0));
-  br.push([cell(r,0,'الإجمالي الكلي',3),cell(r,1,gt,4,totals.map(x=>x[0]).join('+')||'0'),cell(r,2,groups.some(g=>g.inTotal===false)?'لا يشمل: '+groups.filter(g=>g.inTotal===false).map(g=>g.title).join('، '):'')]);
+  const gt=r2(totals.reduce((a,x)=>a+x[1],0));const ex=activeAccounts().filter(a=>!inGrand(a)).map(label);
+  br.push([cell(r,0,'الإجمالي الكلي',3),cell(r,1,gt,4,totals.length?'SUM('+totals.map(x=>x[0]).join(',')+')':'0'),cell(r,2,ex.length?'لا يشمل: '+ex.join('، '):'يشمل كل الحسابات')]);
   const W='http://schemas.openxmlformats.org/';
   const files=[
    {name:'[Content_Types].xml',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="${W}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>`},
@@ -702,7 +728,9 @@ $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
     if(!res.tx.length)throw new Error('لم أجد حركات (أعمدة: التاريخ، المبلغ، الوعاء، ملاحظة)');
     sync();
     const b={};for(const t of res.tx)b[t.acc]=(b[t.acc]||0)+t.a;
-    let groups=res.groups||[],archived=[];const ag=groups.find(g=>g.title===ARCH);
+    let groups=res.groups||[],archived=[],tot={};
+    if(groups.app)for(const g of groups){g.inTotal=true;for(const it of g.items){const nt=it.note||'';if(nt.includes(MK)&&g.title!==ARCH)tot[it.acc]=false;it.note=nt.split(' · ').filter(x=>x&&x!==MK).join(' · ')||undefined}}
+    const ag=groups.find(g=>g.title===ARCH);
     if(ag){groups=groups.filter(g=>g!==ag);for(const it of ag.items){archived.push(it.acc);const home=groups.find(g=>g.title===it.note);if(home&&!home.items.some(x=>x.acc===it.acc))home.items.push({acc:it.acc,label:it.label})}}
     const maxD=L=>L.reduce((m,t)=>t.d>m?t.d:m,'');const fd=maxD(res.tx),cd=maxD(S.tx);
     let msg=`وجدت ${res.tx.length} حركة في ${Object.keys(b).length} حساب.\nآخر حركة في الملف: ${fd.replace('T',' ')}`;
@@ -710,7 +738,7 @@ $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
       if(fd<cd||res.tx.length<S.tx.length)msg=`⚠️ انتبه: هذا الملف أقدم من بياناتك الحالية!\n\n`+msg+`\n\nلو تابعت ستفقد الحركات الأحدث (يمكنك التراجع من القائمة).`}
     if(!confirm(msg+`\n\nسيتم استبدال بيانات هذا الجهاز بمحتوى الملف. متابعة؟`))return;
     try{if(S.tx.length)localStorage.setItem(KEY+'.beforeImport',JSON.stringify({at:Date.now(),S}))}catch(e){}
-    const r=S.rev;S={tx:res.tx,accounts:[],groups,archived,lastExport:Date.now(),rev:r};persist();renderAll();toast('تم الاستيراد ✓');
+    const r=S.rev;S={tx:res.tx,accounts:[],groups,archived,tot,lastExport:Date.now(),rev:r};persist();renderAll();toast('تم الاستيراد ✓');
   }catch(err){alert('تعذّر الاستيراد: '+err.message)}
 };
 function excelDate(v){ // serial -> local ISO
@@ -760,10 +788,11 @@ function groupsFrom(sheets){ // groups from balance sheet (SUMIF formulas)
   const groups=[];
   for(const sh of sheets){const {rows,forms}=sh;let cur=null;
     for(let i=0;i<rows.length;i++){const a=String(rows[i][0]??'').trim();
+      if(a==='الإجمالي الكلي')groups.app=true;
       if(String(rows[i+1]?.[0]??'').trim()==='الوعاء'){cur={title:a,items:[],inTotal:!/ديون|مدفوعات/.test(a)};groups.push(cur);continue}
       const f=forms[i][1]||'';const m=f.match(/SUMIF\s*\([^,]+,\s*"((?:[^"]|"")*)"/i);
       if(m&&cur)cur.items.push({acc:m[1].replace(/""/g,'"'),label:a,note:String(rows[i][2]??'').trim()||undefined})}}
-  return groups.filter(g=>g.items.length);
+  const out=groups.filter(g=>g.items.length);out.app=groups.app;return out;
 }
 /* ============ Apple Numbers (.numbers) import ============ */
 function snappy(b){ // raw snappy block
