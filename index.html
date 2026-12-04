@@ -96,7 +96,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .hint span{flex:1}
 .hint .ib{width:32px;height:32px}.hint .ib svg{width:19px;height:19px}
 .hint .ib.on{background:var(--fill)}
-.aq{width:100%;height:40px;border-radius:10px;border:0;background:var(--fill);padding:0 12px;font-size:16px;outline:none;margin-bottom:8px}
+.aq{width:100%;height:auto;line-height:1.8;padding-block:8px!important;border-radius:10px;border:0;background:var(--fill);padding:0 12px;font-size:16px;outline:none;margin-bottom:8px}
 .remind{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:14px;padding:10px 12px 10px 8px;margin-top:6px;font-size:14px;line-height:1.35}
 .remind .dot{width:8px;height:8px;border-radius:4px;background:var(--orange);flex:none}
 .remind div{flex:1}.remind small{color:var(--sec)}
@@ -127,7 +127,9 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .ed{background:var(--card);border-radius:14px;padding:4px 14px 12px}
 .edl{font-size:13px;color:var(--sec);margin:12px 2px 6px}
 .edrow{display:flex;gap:8px;align-items:center}
-.edrow input,.edrow select{flex:1;min-width:0;height:44px;border-radius:10px;border:0;background:var(--fill);padding:0 12px;font:inherit;font-size:16px;color:var(--label);outline:none;-webkit-appearance:none;appearance:none}
+.edrow input,.edrow select{flex:1;min-width:0;height:48px;line-height:1.8;}
+.edrow input{height:auto;padding-block:9px!important;}
+.edrow input,.edrow select{border-radius:10px;border:0;background:var(--fill);padding:0 12px;font:inherit;font-size:16px;color:var(--label);outline:none;-webkit-appearance:none;appearance:none}
 .edrow #eAmt{direction:ltr;text-align:right;font-size:22px;font-weight:500;font-variant-numeric:tabular-nums}
 .sign.es{position:static;flex:none}
 .qn{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;margin-top:8px;padding:2px 0 6px;scrollbar-width:none}.qn::-webkit-scrollbar{display:none}
@@ -135,7 +137,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .qn button:active{background:var(--fill)}
 .day{display:flex;justify-content:space-between;font-size:13px;color:var(--sec);padding:10px 16px 4px;background:var(--bg)}
 .list .day:first-child{padding-top:8px}
-.note input{flex:1;height:46px;border-radius:12px;border:0;background:var(--card);padding:0 14px;font-size:16px;outline:none}
+.note input{flex:1;height:auto;border-radius:12px;border:0;background:var(--card);padding:10px 14px;font-size:16px;line-height:1.8;outline:none}
 .save{width:100%;height:54px;margin-top:12px;border-radius:14px;background:var(--blue);color:#fff;font-size:17px;font-weight:500;transition:opacity .15s}
 .save:disabled{opacity:.35}
 .save:not(:disabled):active{opacity:.75}
@@ -238,7 +240,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v22';
+const REV=KEY+'.rev',VER='v23';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -473,7 +475,7 @@ $('note').addEventListener('input',()=>renderQuick());
 function renderAll(){renderAmt();renderAccts();renderList();renderNotes();renderRemind()}
 
 /* ============ sheets ============ */
-function openSheet(h){$('sheetC').innerHTML=h;$('scrim').classList.add('on');$('sheet').classList.add('on')}
+function openSheet(h){$('sheetC').innerHTML=h;$('sheet').scrollTop=0;$('scrim').classList.add('on');$('sheet').classList.add('on')}
 function closeSheet(){balEdit=false;$('scrim').classList.remove('on');$('sheet').classList.remove('on')}
 $('scrim').onclick=closeSheet;
 $('sheetC').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if(!b)return;const x=b.dataset.x;

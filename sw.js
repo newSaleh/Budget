@@ -1,4 +1,4 @@
-const C='budget-v22';
+const C='budget-v23';
 const FILES=['./','index.html','manifest.webmanifest','wallet-180.png','wallet-512.png','wallet-32.png','wallet.svg','readex-arabic.woff2'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
