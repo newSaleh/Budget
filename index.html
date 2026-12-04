@@ -130,8 +130,8 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .edrow input,.edrow select{flex:1;min-width:0;height:44px;border-radius:10px;border:0;background:var(--fill);padding:0 12px;font:inherit;font-size:16px;color:var(--label);outline:none;-webkit-appearance:none;appearance:none}
 .edrow #eAmt{direction:ltr;text-align:right;font-size:22px;font-weight:500;font-variant-numeric:tabular-nums}
 .sign.es{position:static;flex:none}
-.qn{display:flex;gap:6px;overflow-x:auto;margin-top:8px;padding-bottom:2px;scrollbar-width:none}.qn::-webkit-scrollbar{display:none}
-.qn button{flex:none;padding:6px 12px;border-radius:16px;background:var(--card);font-size:14px;color:var(--label);white-space:nowrap}
+.qn{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;margin-top:8px;padding:2px 0 6px;scrollbar-width:none}.qn::-webkit-scrollbar{display:none}
+.qn button{flex:none;padding:7px 13px;line-height:1.6;border-radius:18px;background:var(--card);font-size:14px;color:var(--label);white-space:nowrap}
 .qn button:active{background:var(--fill)}
 .day{display:flex;justify-content:space-between;font-size:13px;color:var(--sec);padding:10px 16px 4px;background:var(--bg)}
 .list .day:first-child{padding-top:8px}
@@ -148,9 +148,10 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .row:active{background:var(--fill)}
 .row .t{flex:1;min-width:0}
 .row .t div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.6;padding-block:1px}
+.row .t div.n,.row .t div.s{white-space:normal;overflow:visible;overflow-wrap:anywhere}.row .t div.n{line-height:1.45;padding-block:3px}
 .row .t .s{font-size:13px;color:var(--sec);margin-top:2px}
 .row .v{direction:ltr;font-variant-numeric:tabular-nums;font-weight:500}
-.row .v.neg{color:var(--label)} .row .v.pos{color:var(--green)}
+.row .v.neg{color:var(--red)} .row .v.pos{color:var(--green)}
 .empty{padding:28px 16px;text-align:center;color:var(--sec);font-size:15px;line-height:1.6}
 .empty button{color:var(--blue);font-weight:600;margin-top:10px}
 
@@ -237,7 +238,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v21';
+const REV=KEY+'.rev',VER='v22';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -439,7 +440,7 @@ function del(id){
 function rowHTML(t,withAcc=true){
   const d=new Date(t.d);
   const ds=d.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn',{day:'numeric',month:'short'})+' · '+pad(d.getHours())+':'+pad(d.getMinutes());
-  return `<div class="row" data-id="${t.id}"><div class="t"><div>${esc(t.n||label(t.acc))}</div><div class="s">${withAcc&&t.n?esc(label(t.acc))+' · ':''}${ds}</div></div><div class="v ${t.a<0?'neg':'pos'}">${t.a>0?'+':''}${fmt(t.a)}</div></div>`;
+  return `<div class="row" data-id="${t.id}"><div class="t"><div class="n">${esc(t.n||label(t.acc))}</div><div class="s">${withAcc&&t.n?esc(label(t.acc))+' · ':''}${ds}</div></div><div class="v ${t.a<0?'neg':'pos'}">${t.a>0?'+':''}${fmt(t.a)}</div></div>`;
 }
 function renderList(){
   const L=S.tx.slice(-40).reverse();
@@ -452,7 +453,7 @@ function dayName(d){const t=new Date(),k=x=>x.toDateString();const y=new Date(t-
   return k(D)===k(t)?'اليوم':k(D)===k(y)?'أمس':D.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn',{weekday:'long',day:'numeric',month:'long'})}
 function byDay(L){ // rows grouped under day headers with that day's spending (linked transfers excluded)
   let h='',cur='';const spent={};for(const t of S.tx)if(!t.g&&t.a<0){const k=t.d.slice(0,10);spent[k]=(spent[k]||0)-t.a}
-  for(const t of L){const k=t.d.slice(0,10);if(k!==cur){cur=k;h+=`<div class="day"><span>${dayName(k+'T12:00')}</span><span>${spent[k]?'الخارج '+fmt(-spent[k]):''}</span></div>`}h+=rowHTML(t)}
+  for(const t of L){const k=t.d.slice(0,10);if(k!==cur){cur=k;h+=`<div class="day"><span>${dayName(k+'T12:00')}</span><span>${spent[k]?'الخارج <bdi dir="ltr" style="color:var(--red)">'+fmt(-spent[k])+'</bdi>':''}</span></div>`}h+=rowHTML(t)}
   return h}
 $('list').onclick=e=>{const r=e.target.closest('.row');if(r)openTx(r.dataset.id)};
 function renderNotes(){
