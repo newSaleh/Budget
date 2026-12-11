@@ -198,7 +198,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
     <div class="bgp" style="justify-content:flex-end"><button class="ib" id="bEye" aria-label="إظهار/إخفاء الأرصدة"></button><button class="ib" id="bBal" aria-label="الأرصدة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></button></div>
   </div>
 
-  <div class="remind hidden" id="where"><span class="dot" style="background:var(--blue)"></span><div>تفتحه الآن من Safari. للاستخدام اليومي افتحه من <b>أيقونة الشاشة الرئيسية</b>، فبياناتهما منفصلة.</div></div>
+  <div class="remind hidden" id="where"><span class="dot" style="background:var(--blue)"></span><div>تفتحه الآن من Safari، وبياناته منفصلة عن أيقونة الشاشة الرئيسية. إن كنت تستخدمه من Safari عمدًا (لزر شاشة القفل) فاضغط «أستخدم Safari».</div><button id="whereOK" style="color:var(--blue);font-weight:600;font-size:14px;padding:6px;white-space:nowrap">أستخدم Safari</button></div>
   <div class="remind hidden" id="remind"><span class="dot"></span><div id="remindT"></div><button class="l" id="remindL">لاحقًا</button><button id="remindB">نسخة الآن</button></div>
   <div class="hero" id="hero">
     <div class="sign" id="sign"><button class="m on" data-s="-1">−</button><button class="p" data-s="1">+</button></div>
@@ -240,7 +240,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v23';
+const REV=KEY+'.rev',VER='v24';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -1031,7 +1031,8 @@ function undoImport(){
   try{localStorage.setItem(KEY+'.beforeImport',cur)}catch(e){}closeSheet();renderAll();toast('تمت الاستعادة');
 }
 function standalone(){return navigator.standalone===true||matchMedia('(display-mode: standalone)').matches}
-if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&!standalone())$('where').classList.remove('hidden');
+if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&!standalone()&&!UI.useSafari)$('where').classList.remove('hidden');
+$('whereOK').onclick=()=>{UI.useSafari=1;saveUI();$('where').classList.add('hidden');toast('تم. احفظ نسخة ☁︎ بانتظام')};
 
 /* ============ backup reminder ============ */
 const DAY=86400000;
