@@ -50,13 +50,15 @@
 :root[data-theme="dark"][data-accent="graphite"]{--blue:#a3a3aa}
 *{box-sizing:border-box;margin:0}
 html,body{background:var(--bg);color:var(--label);height:100%}
-body{font-size:16.5px;line-height:1.5;font-weight:350;-webkit-font-smoothing:antialiased;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+body{-webkit-touch-callout:none;font-size:16.5px;line-height:1.5;font-weight:350;-webkit-font-smoothing:antialiased;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webkit-user-select:none}
 input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .app{max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 6px) 16px calc(env(safe-area-inset-bottom) + 24px)}
 
 /* top bar */
-.bar{display:flex;align-items:center;justify-content:space-between;height:40px}
+.bar{display:flex;align-items:center;justify-content:space-between;height:44px;position:sticky;top:0;z-index:15;margin:0 -16px;padding:0 12px;
+  background:color-mix(in srgb,var(--bg) 80%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
 .bgp{display:flex;gap:2px;width:76px}
 .bar h1{font-size:17px;font-weight:500}
 .ib{width:36px;height:36px;border-radius:18px;display:grid;place-items:center;color:var(--blue)}
@@ -66,6 +68,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 /* amount hero */
 .hero{position:relative;height:38vh;min-height:220px;max-height:340px;transition:height .25s ease,min-height .25s ease;background:var(--card);border-radius:22px;margin-top:6px;
   display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
+.hero .amt,.big{font-family:ui-rounded,"SF Pro Rounded",system-ui,sans-serif}
 .hero .amt{display:flex;align-items:baseline;gap:6px;direction:ltr;font-variant-numeric:tabular-nums;font-weight:600;letter-spacing:-1px;
   font-size:clamp(44px,15vw,76px);line-height:1;transition:color .15s}
 .hero .amt.neg{color:var(--red)} .hero .amt.pos{color:var(--green)} .hero .amt.xfer{color:var(--blue)}
@@ -90,6 +93,11 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .seg button.on{font-weight:500}
 .seg button.on{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .seg button.on{background:var(--segon)}
+.seg.pillseg{position:relative}
+.seg .pill{pointer-events:none;position:absolute;top:2px;bottom:2px;left:0;border-radius:8px;background:var(--segon);box-shadow:0 1px 3px rgba(0,0,0,.12),0 1px 1px rgba(0,0,0,.04)}
+.seg.ready .pill{transition:transform .32s cubic-bezier(.3,.9,.25,1),width .32s cubic-bezier(.3,.9,.25,1)}
+.seg.pillseg button{position:relative;z-index:1;transition:font-weight .2s}
+.seg.pillseg button.on{background:transparent;box-shadow:none}
 
 /* accounts */
 .hint{font-size:13px;color:var(--sec);margin:0 4px 8px;display:flex;align-items:center;gap:4px}
@@ -112,7 +120,10 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .ac small{display:flex;justify-content:space-between;gap:6px;font-size:12px;color:var(--sec);margin-top:2px}
 .ac small i{font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.6}
 .ac small b{font-weight:400;direction:ltr;font-variant-numeric:tabular-nums}
-.ac:active{transform:scale(.97)}
+.ac{transition:transform .14s ease,background-color .2s}
+.ac:active{transform:scale(.96)}
+.save:not(:disabled):active,.sums button:active{transform:scale(.98)}
+.save,.sums button{transition:transform .14s ease,opacity .15s}
 .ac.tint{background:color-mix(in srgb,var(--tint) 30%,var(--card));box-shadow:inset -4px 0 0 var(--tint)}
 .ac .dot{display:inline-block;width:8px;height:8px;border-radius:4px;background:var(--tint);margin-inline-end:5px;vertical-align:middle}
 .cols{display:flex;gap:8px;flex-wrap:wrap;padding:10px 16px 12px}
@@ -148,6 +159,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .row{display:flex;align-items:center;gap:10px;padding:11px 16px;position:relative}
 .row+.row::before{content:"";position:absolute;top:0;right:16px;left:0;height:.5px;background:var(--sep)}
 .row:active{background:var(--fill)}
+.row[data-x=acc]::after,.row[data-x=sum]::after,.row[data-x=snap]::after{content:'‹';color:var(--sec);opacity:.55;font-size:22px;line-height:1;margin-inline-start:2px}
 .row .t{flex:1;min-width:0}
 .row .t div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.6;padding-block:1px}
 .row .t div.n,.row .t div.s{white-space:normal;overflow:visible;overflow-wrap:anywhere}.row .t div.n{line-height:1.45;padding-block:3px}
@@ -162,12 +174,18 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .scrim.on{opacity:1;pointer-events:auto}
 .sheet{position:fixed;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;max-height:88vh;overflow:auto;background:var(--bg);border-radius:14px 14px 0 0;
   padding:8px 16px calc(env(safe-area-inset-bottom) + 20px);transform:translateY(105%);transition:transform .3s cubic-bezier(.2,.9,.3,1);z-index:21}
+.sheet{overscroll-behavior:contain;will-change:transform}
 .sheet.on{transform:none}
+.sheet .grab{touch-action:none}
 .sheet .grab{width:36px;height:5px;border-radius:3px;background:var(--sep);margin:0 auto 8px}
 .sheet h2{font-size:21px;font-weight:600;margin:6px 4px 12px;display:flex;justify-content:space-between;align-items:center}
 .sheet h2 button{font-size:17px;font-weight:400;color:var(--blue)}
 .grp{font-size:13px;color:var(--sec);margin:18px 16px 6px}
 .tot{font-weight:500}
+.sums{display:flex;gap:8px;overflow-x:auto;margin-top:6px;padding:2px 0 4px;scrollbar-width:none}.sums::-webkit-scrollbar{display:none}
+.sums button{flex:1 0 auto;min-width:46%;background:var(--card);border-radius:14px;padding:9px 14px;text-align:right}
+.sums button span{display:block;font-size:13px;color:var(--sec);line-height:1.4;white-space:nowrap}
+.sums button b{display:block;font-size:19px;font-weight:600;direction:ltr;text-align:right;font-family:ui-rounded,"SF Pro Rounded",system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .swr{display:flex;gap:14px;padding:4px 6px}.sw{width:38px;height:38px;border-radius:19px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}.sw.on{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--label)}
 .ck{width:24px;height:24px;border-radius:12px;border:1.5px solid var(--sep);display:grid;place-items:center;font-size:14px;color:#fff;flex:none}.ck.on{background:var(--blue);border-color:var(--blue)}
 .sheet h2 button svg{width:22px;height:22px;vertical-align:middle}
@@ -199,6 +217,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
   </div>
 
   <div class="remind hidden" id="where"><span class="dot" style="background:var(--blue)"></span><div>تفتحه الآن من Safari، وبياناته منفصلة عن أيقونة الشاشة الرئيسية. إن كنت تستخدمه من Safari عمدًا (لزر شاشة القفل) فاضغط «أستخدم Safari».</div><button id="whereOK" style="color:var(--blue);font-weight:600;font-size:14px;padding:6px;white-space:nowrap">أستخدم Safari</button></div>
+  <div class="sums hidden" id="sums"></div>
   <div class="remind hidden" id="remind"><span class="dot"></span><div id="remindT"></div><button class="l" id="remindL">لاحقًا</button><button id="remindB">نسخة الآن</button></div>
   <div class="hero" id="hero">
     <div class="sign" id="sign"><button class="m on" data-s="-1">−</button><button class="p" data-s="1">+</button></div>
@@ -240,7 +259,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v24';
+const REV=KEY+'.rev',VER='v25';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -384,7 +403,7 @@ $('seg').onclick=e=>{const b=e.target.closest('button');if(!b)return;mode=b.data
   for(const x of $('seg').children)x.classList.toggle('on',x===b);
   $('sign').classList.toggle('hidden',mode==='xfer');
   if(mode==='one')sel=sel.slice(0,1);
-  renderAmt();renderAccts();};
+  renderAmt();renderAccts();placePill();};
 $('sign').onclick=e=>{const b=e.target.closest('button');if(!b)return;sign=+b.dataset.s;
   for(const x of $('sign').children)x.classList.toggle('on',x===b);renderAmt();renderAccts();};
 inp.addEventListener('input',()=>{
@@ -472,11 +491,47 @@ $('qn').onclick=e=>{const b=e.target.closest('button');if(!b)return;const n=b.da
     const best=Object.keys(c).sort((a,b)=>c[b]-c[a])[0];if(best)sel=[best]}
   renderAccts();renderFlow();if(!amount())inp.focus()};
 $('note').addEventListener('input',()=>renderQuick());
-function renderAll(){renderAmt();renderAccts();renderList();renderNotes();renderRemind()}
+function renderAll(){renderAmt();renderAccts();renderList();renderNotes();renderRemind();renderSums()}
+/* ============ custom sums (e.g. 3 sub-accounts that are really one) ============ */
+const SUMS='مجاميع مخصّصة';
+function sumVal(x,bal){bal=bal||balances();return (x.accs||[]).reduce((a,c)=>a+(bal[c]||0),0)}
+function renderSums(){
+  const L=(S.sums||[]).filter(x=>x.home!==false&&x.accs&&x.accs.length);const el=$('sums');
+  el.classList.toggle('hidden',!L.length);if(!L.length)return;const bal=balances();
+  el.innerHTML=L.map(x=>`<button data-sum="${x.id}"><span>${esc(x.name)}</span><b>${mny(sumVal(x,bal))}</b></button>`).join('');
+}
+$('sums').onclick=e=>{const b=e.target.closest('[data-sum]');if(b)openSum(b.dataset.sum)};
+let EDS=null; // sum being edited
+function openSum(id){
+  const x=(S.sums||[]).find(y=>y.id===id);EDS=x?JSON.parse(JSON.stringify(x)):{id:uid(),name:'',accs:[],home:true,isNew:1};drawSum();
+}
+function drawSum(){
+  const x=EDS,bal=balances();const used=new Set();
+  const sec=(title,accs)=>accs.length?`<div class="grp">${esc(title)}</div><div class="list">${accs.map(a=>{const on=x.accs.includes(a);
+    return `<button class="act" data-x="stg" data-a="${esc(a)}" style="display:flex;justify-content:space-between;align-items:center;color:var(--label)"><span>${esc(label(a))}</span><span class="ck${on?' on':''}">${on?'✓':''}</span></button>`}).join('')}</div>`:'';
+  let body='';for(const g of S.groups){const a=g.items.map(i=>i.acc).filter(c=>!isArch(c));a.forEach(c=>used.add(c));body+=sec(g.title,a)}
+  body+=sec('بدون مجموعة',activeAccounts().filter(a=>!used.has(a)));
+  const y=$('sheet').classList.contains('on')&&$('sheetC').querySelector('#sName')?$('sheet').scrollTop:0;
+  openSheet(`<h2>${x.isNew?'مجموع جديد':'تعديل المجموع'}<span style="display:flex;gap:18px"><button data-x="${x.isNew?'close':'bal'}">إلغاء</button><button data-x="ssave" style="font-weight:600">حفظ</button></span></h2>
+   <div class="note" style="margin-top:0"><input id="sName" placeholder="الاسم، مثل: بنك البلاد (الفعلي)" value="${esc(x.name)}" autocomplete="off" enterkeyhint="done"></div>
+   <div class="big" style="margin-top:10px">${mny(sumVal(x,bal))}</div><div class="foot" style="margin-top:0">مجموع ${x.accs.length} وعاء</div>
+   <div class="list" style="margin-top:8px"><button class="act" data-x="shome" style="display:flex;justify-content:space-between;color:var(--label)"><span>يظهر في الشاشة الرئيسية</span><span style="color:var(--blue)">${x.home!==false?'نعم':'لا'}</span></button></div>
+   ${body}
+   <button class="save" data-x="ssave">حفظ</button>
+   ${x.isNew?'':'<div class="list" style="margin-top:12px"><button class="act d" data-x="sdel">حذف المجموع</button></div>'}`);
+  $('sheet').scrollTop=y;$('sName').oninput=e=>{EDS.name=e.target.value};
+}
+function saveSum(){
+  const x=EDS;x.name=($('sName').value||'').trim();
+  if(!x.name){alert('اكتب اسمًا للمجموع');return $('sName').focus()}
+  if(!x.accs.length){alert('اختر وعاءً واحدًا على الأقل');return}
+  delete x.isNew;S.sums=S.sums||[];const i=S.sums.findIndex(y=>y.id===x.id);if(i>=0)S.sums[i]=x;else S.sums.push(x);
+  persist();renderSums();$('bBal').onclick();toast('حُفظ المجموع ✓');
+}
 
 /* ============ sheets ============ */
-function openSheet(h){$('sheetC').innerHTML=h;$('sheet').scrollTop=0;$('scrim').classList.add('on');$('sheet').classList.add('on')}
-function closeSheet(){balEdit=false;$('scrim').classList.remove('on');$('sheet').classList.remove('on')}
+function openSheet(h){$('sheetC').innerHTML=h;$('sheet').scrollTop=0;$('scrim').classList.add('on');$('sheet').classList.add('on');document.documentElement.style.overflow='hidden'}
+function closeSheet(){balEdit=false;$('scrim').classList.remove('on');$('sheet').classList.remove('on');document.documentElement.style.overflow=''}
 $('scrim').onclick=closeSheet;
 $('sheetC').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if(!b)return;const x=b.dataset.x;
   if(x==='close')closeSheet();
@@ -507,6 +562,12 @@ $('sheetC').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if
   else if(x==='gdel')deleteGroup(+b.dataset.g);
   else if(x==='bal')$('bBal').onclick();
   else if(x==='totsel')openTotals();
+  else if(x==='sum')openSum(b.dataset.id);
+  else if(x==='snew')openSum('');
+  else if(x==='stg'){const a=b.dataset.a,L=EDS.accs;const i=L.indexOf(a);if(i>=0)L.splice(i,1);else L.push(a);drawSum()}
+  else if(x==='shome'){EDS.home=EDS.home===false;drawSum()}
+  else if(x==='ssave')saveSum();
+  else if(x==='sdel'){if(confirm('حذف «'+EDS.name+'»؟ (الأوعية نفسها لا تتأثر)')){S.sums=(S.sums||[]).filter(y=>y.id!==EDS.id);persist();renderSums();$('bBal').onclick()}}
   else if(x==='eye')toggleEye();
   else if(x==='acol'){S.colors=S.colors||{};if(b.dataset.v)S.colors[b.dataset.a]=b.dataset.v;else delete S.colors[b.dataset.a];persist();renderAccts();openAcc(b.dataset.a)}
   else if(x==='bord'){balEdit=!balEdit;$('bBal').onclick()}
@@ -596,6 +657,9 @@ $('bBal').onclick=()=>{
   const nx=activeAccounts().filter(a=>!inGrand(a)).length;
   if(E)h+=`<div class="foot" style="margin-top:0">رتّب المجموعات بالأسهم بجانب عناوينها، والأوعية بالأسهم بجانبها. الترتيب نفسه يُستخدم في ملف Excel.</div>`;
   else h+=`<div class="list" style="background:transparent"><div class="row" data-x="totsel" style="padding:4px"><div class="t"><div class="grp" style="margin:0">إجمالي الأصول</div><div class="big" style="margin:0">${mny(grand)}</div></div><div style="color:var(--blue);font-size:14px;text-align:left">${nx?`${nx} خارج الإجمالي`:'كل الحسابات'}<br>اختيار ‹</div></div></div>`;
+  if(!E){const SL=S.sums||[];
+    h+=`<div class="grp">${SUMS}</div><div class="list">${SL.map(x=>`<div class="row" data-x="sum" data-id="${x.id}"><div class="t"><div>${esc(x.name)}</div><div class="s">${x.accs.map(label).map(esc).join(' + ')}</div></div><div class="v tot">${mny(sumVal(x,bal))}</div></div>`).join('')}
+      <button class="act" data-x="snew">＋ مجموع جديد</button></div>`}
   h+=body;openSheet(h);$('sheet').scrollTop=y;
 };
 function moveBalItem(acc,gi,d){
@@ -727,6 +791,7 @@ function renameAcc(acc){
   if(S.tot&&acc in S.tot){S.tot[n]=S.tot[acc];delete S.tot[acc]}
   if(S.gtot&&acc in S.gtot){S.gtot[n]=S.gtot[acc];delete S.gtot[acc]}
   if(S.colors&&acc in S.colors){S.colors[n]=S.colors[acc];delete S.colors[acc]}
+  for(const x of S.sums||[])x.accs=[...new Set(x.accs.map(a=>a===acc?n:a))];
   persist();renderAll();openAcc(n);
 }
 function archiveAcc(acc){ // soft delete: hidden, data kept, restorable
@@ -745,7 +810,7 @@ function purgeAcc(acc){
   if(!confirm(`حذف «${label(acc)}» نهائيًا مع ${n} حركة؟\nلا يمكن التراجع بعد إغلاق التنبيه.`))return;
   const snap=JSON.stringify(S);
   S.tx=S.tx.filter(t=>t.acc!==acc);S.accounts=S.accounts.filter(a=>a!==acc);for(const g of S.groups)g.items=g.items.filter(it=>it.acc!==acc);
-  S.archived=(S.archived||[]).filter(a=>a!==acc);if(S.order)S.order=S.order.filter(a=>a!==acc);if(S.tot)delete S.tot[acc];if(S.gtot)delete S.gtot[acc];if(S.colors)delete S.colors[acc];
+  S.archived=(S.archived||[]).filter(a=>a!==acc);if(S.order)S.order=S.order.filter(a=>a!==acc);if(S.tot)delete S.tot[acc];if(S.gtot)delete S.gtot[acc];if(S.colors)delete S.colors[acc];for(const x of S.sums||[])x.accs=x.accs.filter(a=>a!==acc);
   persist();closeSheet();renderAll();
   toast('حُذف نهائيًا',()=>{const r=S.rev;S=JSON.parse(snap);S.rev=r;persist();renderAll()});
 }
@@ -836,16 +901,22 @@ async function exportXlsx(raw){
   if(rest.length)groups.push({title:S.groups.length?'بدون مجموعة':'الأرصدة',items:rest.map(acc=>({acc})),inTotal:true});
   const arch=S.archived||[];
   if(arch.length)groups.push({title:ARCH,inTotal:false,items:arch.map(acc=>{const gi=groupIdx(acc);return {acc,label:label(acc),note:gi>=0?S.groups[gi].title:''}})});
+  const accRef={};
   for(const g of groups){
     br.push([cell(r,0,g.title,3)]);r++;br.push([cell(r,0,'الوعاء',3),cell(r,1,'الرصيد',3),cell(r,2,'ملاحظة',3)]);r++;
     const first=r;let s=0;
     const gref=[];
-    for(const it of g.items){const v=r2(bal[it.acc]||0);const ing=g.title!==ARCH&&inGrand(it.acc),ingt=g.title===ARCH||inGroupTot(it.acc);if(ing)totals.push([`B${r}`,v]);if(ingt){s+=v;gref.push(`B${r}`)}
+    for(const it of g.items){accRef[it.acc]=`B${r}`;const v=r2(bal[it.acc]||0);const ing=g.title!==ARCH&&inGrand(it.acc),ingt=g.title===ARCH||inGroupTot(it.acc);if(ing)totals.push([`B${r}`,v]);if(ingt){s+=v;gref.push(`B${r}`)}
       const nt=g.title===ARCH?(it.note||''):[it.note,ingt?'':MG,ing?'':MK].filter(Boolean).join(' · ');
       br.push([cell(r,0,it.label||it.acc),cell(r,1,v,2,`SUMIF(${SN}!$C:$C,"${it.acc.replace(/"/g,'""')}",${SN}!$B:$B)`),cell(r,2,nt)]);r++}
     const allIn=gref.length===g.items.length;
     br.push([cell(r,0,'الإجمالي',3),cell(r,1,r2(s),4,allIn&&gref.length?`SUM(B${first}:B${r-1})`:gref.length?`SUM(${gref.join(',')})`:'0')]);r++;br.push([]);r++;
   }
+  const SL=(S.sums||[]).filter(x=>x.accs.length);
+  if(SL.length){br.push([cell(r,0,SUMS,3)]);r++;br.push([cell(r,0,'الوعاء',3),cell(r,1,'الرصيد',3),cell(r,2,'ملاحظة',3)]);r++;
+    for(const x of SL){const refs=x.accs.map(a=>accRef[a]).filter(Boolean);
+      br.push([cell(r,0,x.name),cell(r,1,r2(sumVal(x,bal)),4,refs.length?'SUM('+refs.join(',')+')':'0'),cell(r,2,'يشمل: '+x.accs.join(' | ')+(x.home===false?' · مخفي':''))]);r++}
+    br.push([]);r++}
   const gt=r2(totals.reduce((a,x)=>a+x[1],0));const ex=activeAccounts().filter(a=>!inGrand(a)).map(label);
   br.push([cell(r,0,'الإجمالي الكلي',3),cell(r,1,gt,4,totals.length?'SUM('+totals.map(x=>x[0]).join(',')+')':'0'),cell(r,2,ex.length?'لا يشمل: '+ex.join('، '):'يشمل كل الحسابات')]);
   const W='http://schemas.openxmlformats.org/';
@@ -879,7 +950,7 @@ $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
     if(!res.tx.length)throw new Error('لم أجد حركات (أعمدة: التاريخ، المبلغ، الوعاء، ملاحظة)');
     sync();
     const b={};for(const t of res.tx)b[t.acc]=(b[t.acc]||0)+t.a;
-    let groups=res.groups||[],archived=[],tot={};
+    let groups=res.groups||[],archived=[],tot={};const fileSums=groups.sums;
     const gtot={};
     if(groups.app)for(const g of groups){g.inTotal=true;if(g.title===ARCH)continue;for(const it of g.items){const parts=(it.note||'').split(' · ').map(x=>x.trim());if(parts.includes(MK))tot[it.acc]=false;if(parts.includes(MG))gtot[it.acc]=false;it.note=parts.filter(x=>x&&x!==MK&&x!==MG).join(' · ')||undefined}}
     const ag=groups.find(g=>g.title===ARCH);
@@ -890,7 +961,7 @@ $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
       if(fd<cd||res.tx.length<S.tx.length)msg=`⚠️ انتبه: هذا الملف أقدم من بياناتك الحالية!\n\n`+msg+`\n\nلو تابعت ستفقد الحركات الأحدث (يمكنك التراجع من القائمة).`}
     if(!confirm(msg+`\n\nسيتم استبدال بيانات هذا الجهاز بمحتوى الملف. متابعة؟`))return;
     try{if(S.tx.length)localStorage.setItem(KEY+'.beforeImport',JSON.stringify({at:Date.now(),S}))}catch(e){}
-    const r=S.rev;S={tx:res.tx,accounts:[],groups,archived,tot,gtot,colors:S.colors,remindDays:S.remindDays,lastExport:Date.now(),rev:r};persist();renderAll();toast('تم الاستيراد ✓');
+    const r=S.rev;S={tx:res.tx,accounts:[],groups,archived,tot,gtot,colors:S.colors,sums:fileSums||S.sums,remindDays:S.remindDays,lastExport:Date.now(),rev:r};persist();renderAll();toast('تم الاستيراد ✓');
   }catch(err){alert('تعذّر الاستيراد: '+err.message)}
 };
 function excelDate(v){ // serial -> local ISO
@@ -942,9 +1013,11 @@ function groupsFrom(sheets){ // groups from balance sheet (SUMIF formulas)
     for(let i=0;i<rows.length;i++){const a=String(rows[i][0]??'').trim();
       if(a==='الإجمالي الكلي')groups.app=true;
       if(String(rows[i+1]?.[0]??'').trim()==='الوعاء'){cur={title:a,items:[],inTotal:!/ديون|مدفوعات/.test(a)};groups.push(cur);continue}
+      const nt=String(rows[i][2]??'').trim();
+      if(cur&&cur.title===SUMS&&a&&nt.startsWith('يشمل: ')){const hid=nt.endsWith(' · مخفي');(groups.sums=groups.sums||[]).push({id:uid(),name:a,home:!hid,accs:nt.slice(6).replace(/ · مخفي$/,'').split(' | ').map(z=>z.trim()).filter(Boolean)});continue}
       const f=forms[i][1]||'';const m=f.match(/SUMIF\s*\([^,]+,\s*"((?:[^"]|"")*)"/i);
       if(m&&cur)cur.items.push({acc:m[1].replace(/""/g,'"'),label:a,note:String(rows[i][2]??'').trim()||undefined})}}
-  const out=groups.filter(g=>g.items.length);out.app=groups.app;return out;
+  const out=groups.filter(g=>g.items.length&&g.title!==SUMS);out.app=groups.app;out.sums=groups.sums;return out;
 }
 /* ============ Apple Numbers (.numbers) import ============ */
 function snappy(b){ // raw snappy block
@@ -1139,7 +1212,24 @@ function openOrder(){
 }
 function moveAcc(i,d){const o=ranked();const j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];S.order=o;persist();renderAccts();
   const y=$('sheet').scrollTop;openOrder();$('sheet').scrollTop=y}
-renderWhen();renderAll();renderRemind();autoSnap();
+/* ============ native feel: sliding segment, swipe-down sheets ============ */
+function placePill(){const sg=$('seg');let p=sg.querySelector('.pill');
+  if(!p){p=document.createElement('span');p.className='pill';sg.prepend(p);sg.classList.add('pillseg')}
+  const on=sg.querySelector('button.on');if(!on||!on.offsetWidth)return;
+  p.style.width=on.offsetWidth+'px';p.style.transform=`translateX(${on.offsetLeft}px)`;
+  if(!sg.classList.contains('ready'))requestAnimationFrame(()=>sg.classList.add('ready'))}
+addEventListener('resize',placePill);
+(()=>{const sh=$('sheet'),sc=$('scrim');let y0=null,dy=0,t0=0,drag=false;
+  sh.addEventListener('touchstart',e=>{const onGrab=!!e.target.closest('.grab');if(sh.scrollTop>0&&!onGrab){y0=null;return}
+    if(e.target.closest('input,select,textarea'))return;y0=e.touches[0].clientY;dy=0;t0=Date.now();drag=false},{passive:true});
+  sh.addEventListener('touchmove',e=>{if(y0===null)return;dy=e.touches[0].clientY-y0;
+    if(!drag){if(dy>8&&sh.scrollTop<=0){drag=true;sh.style.transition='none'}else if(dy<-4){y0=null;return}else return}
+    e.preventDefault();const d=Math.max(0,dy);sh.style.transform=`translateY(${d}px)`;sc.style.opacity=String(Math.max(.15,1-d/450))},{passive:false});
+  const end=()=>{if(y0===null)return;y0=null;if(!drag)return;drag=false;sh.style.transition='';sc.style.opacity='';
+    const v=dy/Math.max(1,Date.now()-t0);if(dy>120||(dy>40&&v>.5))closeSheet();sh.style.transform=''};
+  sh.addEventListener('touchend',end);sh.addEventListener('touchcancel',end);
+})();
+renderWhen();renderAll();renderRemind();autoSnap();placePill();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSnap()});
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
