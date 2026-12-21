@@ -1,10 +1,17 @@
-const C='budget-v28';
+const C='budget-v29';
 const FILES=['./','index.html','manifest.webmanifest','wallet-180.png','wallet-512.png','wallet-32.png','wallet.svg','readex-arabic.woff2'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
-// network-first for the page (so updates arrive), cache fallback offline
+// Cache first, refresh in the background (stale-while-revalidate):
+// the app opens instantly from the phone even on a slow or missing network;
+// a newer version is fetched silently and used on the next launch.
 self.addEventListener('fetch',e=>{
-  if(e.request.method!=='GET')return;
-  e.respondWith(fetch(e.request).then(r=>{if(r.ok){const cp=r.clone();caches.open(C).then(c=>c.put(e.request,cp))}return r})
-    .catch(()=>caches.match(e.request,{ignoreSearch:true}).then(r=>r||caches.match('index.html'))));
+  const req=e.request;if(req.method!=='GET'||new URL(req.url).origin!==location.origin)return;
+  const key=req.mode==='navigate'?'index.html':req;
+  e.respondWith(caches.open(C).then(async c=>{
+    const hit=await c.match(key,{ignoreSearch:true});
+    const net=fetch(req).then(r=>{if(r&&r.ok)c.put(key,r.clone());return r}).catch(()=>null);
+    if(hit){e.waitUntil(net);return hit}
+    return (await net)||c.match('index.html');
+  }));
 });

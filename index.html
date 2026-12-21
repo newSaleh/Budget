@@ -265,7 +265,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v28';
+const REV=KEY+'.rev',VER='v29';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -1153,13 +1153,14 @@ const SNAP_KEEP=30;
 function snapDB(){return new Promise((ok,no)=>{const r=indexedDB.open('budget-snaps',1);r.onupgradeneeded=()=>r.result.createObjectStore('snaps');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function snapAll(){const db=await snapDB();return new Promise((ok,no)=>{const out=[];const c=db.transaction('snaps').objectStore('snaps').openCursor();
   c.onsuccess=()=>{const x=c.result;if(x){out.push({day:x.key,...x.value});x.continue()}else ok(out.sort((a,b)=>a.day<b.day?1:-1))};c.onerror=()=>no(c.error)})}
+async function snapKeys(){const db=await snapDB();return new Promise((ok,no)=>{const r=db.transaction('snaps').objectStore('snaps').getAllKeys();r.onsuccess=()=>ok(r.result.map(String));r.onerror=()=>no(r.error)})}
 async function snapPut(day,v){const db=await snapDB();return new Promise((ok,no)=>{const t=db.transaction('snaps','readwrite');t.objectStore('snaps').put(v,day);t.oncomplete=ok;t.onerror=()=>no(t.error)})}
 async function snapDel(day){const db=await snapDB();return new Promise(ok=>{const t=db.transaction('snaps','readwrite');t.objectStore('snaps').delete(day);t.oncomplete=ok;t.onerror=ok})}
 async function autoSnap(){ // once a day: keep a copy of the data as it was when the day's first use began
   try{if(!S.tx.length||!window.indexedDB)return;const today=dayKey(Date.now());
-    const all=await snapAll();if(all.some(x=>x.day===today))return;
+    const keys=await snapKeys();if(keys.includes(today))return; // names only, not the stored copies
     await snapPut(today,{at:Date.now(),n:S.tx.length,data:JSON.stringify(S)});
-    for(const x of all.slice(SNAP_KEEP-1))await snapDel(x.day);
+    for(const k of keys.sort().reverse().slice(SNAP_KEEP-1))await snapDel(k);
   }catch(e){}
 }
 function openSCHelp(){
@@ -1241,7 +1242,8 @@ addEventListener('resize',placePill);
     const v=dy/Math.max(1,Date.now()-t0);if(dy>120||(dy>40&&v>.5))closeSheet();sh.style.transform=''};
   sh.addEventListener('touchend',end);sh.addEventListener('touchcancel',end);
 })();
-renderWhen();renderAll();renderRemind();autoSnap();placePill();
+renderWhen();renderAll();renderRemind();placePill();
+setTimeout(autoSnap,1500); // after the first paint
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSnap()});
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
