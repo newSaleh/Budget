@@ -187,14 +187,20 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .sheet h2 button{font-size:17px;font-weight:400;color:var(--blue)}
 .grp{font-size:13px;color:var(--sec);margin:18px 16px 6px}
 .tot{font-weight:500}
-.pay{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:14px;padding:9px 14px;margin-top:6px;font-size:14.5px}
-.pay .d{font-family:ui-rounded,"SF Pro Rounded",system-ui,sans-serif;font-size:24px;font-weight:600;color:var(--blue);min-width:30px;text-align:center;font-variant-numeric:tabular-nums}
-.pay small{display:block;color:var(--sec);font-size:12.5px}
-.pay.today .d{color:var(--green)}
-.sums{display:flex;gap:8px;overflow-x:auto;margin-top:6px;padding:2px 0 4px;scrollbar-width:none}.sums::-webkit-scrollbar{display:none}
-.sums button{flex:1 0 auto;min-width:46%;background:var(--card);border-radius:14px;padding:9px 14px;text-align:right}
-.sums button span{display:block;font-size:13px;color:var(--sec);line-height:1.4;white-space:nowrap}
-.sums button b{display:block;font-size:19px;font-weight:600;direction:ltr;text-align:right;font-family:ui-rounded,"SF Pro Rounded",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+/* glance card: saved sums (right) · payday (left) — like an iOS widget */
+.glance{display:flex;align-items:stretch;background:var(--card);border-radius:16px;margin-top:6px;padding:10px 4px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.glance>button{flex:1 1 0;min-width:0;padding:0 12px;text-align:right;display:flex;flex-direction:column;justify-content:center;gap:1px}
+.glance>button+button{border-inline-start:.5px solid var(--sep)}
+.glance>button:active{opacity:.6}
+.glance .cap{font-size:12.5px;color:var(--sec);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.5}
+.glance .val{font-family:ui-rounded,"SF Pro Rounded",system-ui,sans-serif;font-size:24px;font-weight:600;line-height:1.4;direction:ltr;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.glance .val small{font-family:"Readex",system-ui,sans-serif;font-size:13px;font-weight:400;color:var(--sec);margin-inline-start:4px}
+.glance .pd{flex:0 0 auto;min-width:96px;text-align:left}
+.glance .pd .val,.glance .pd .cap{text-align:left}
+.glance .pd .val{color:var(--blue);direction:rtl}
+.glance .pd.today .val{color:var(--green)}
+.glance .pd:only-child{flex:1}.glance .pd:only-child .val,.glance .pd:only-child .cap{text-align:right}
+.glance.n3 .val{font-size:19px}.glance.n3>button{padding:0 9px}.glance.n4 .val{font-size:16px}.glance.n4>button{padding:0 7px}
 .swr{display:flex;gap:14px;padding:4px 6px}.sw{width:38px;height:38px;border-radius:19px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}.sw.on{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--label)}
 .ck{width:24px;height:24px;border-radius:12px;border:1.5px solid var(--sep);display:grid;place-items:center;font-size:14px;color:#fff;flex:none}.ck.on{background:var(--blue);border-color:var(--blue)}
 .sheet h2 button svg{width:22px;height:22px;vertical-align:middle}
@@ -226,8 +232,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
   </div>
 
   <div class="remind hidden" id="where"><span class="dot" style="background:var(--blue)"></span><div>تفتحه الآن من Safari، وبياناته منفصلة عن أيقونة الشاشة الرئيسية. إن كنت تستخدمه من Safari عمدًا (لزر شاشة القفل) فاضغط «أستخدم Safari».</div><button id="whereOK" style="color:var(--blue);font-weight:600;font-size:14px;padding:6px;white-space:nowrap">أستخدم Safari</button></div>
-  <div class="pay hidden" id="pay"></div>
-  <div class="sums hidden" id="sums"></div>
+  <div class="glance hidden" id="glance"></div>
   <div class="remind hidden" id="remind"><span class="dot"></span><div id="remindT"></div><button class="l" id="remindL">لاحقًا</button><button id="remindB">نسخة الآن</button></div>
   <div class="hero" id="hero">
     <div class="sign" id="sign"><button class="m on" data-s="-1">−</button><button class="p" data-s="1">+</button></div>
@@ -270,7 +275,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v30';
+const REV=KEY+'.rev',VER='v32';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -512,20 +517,22 @@ function paydayOf(y,m){const d=new Date(y,m+1,0);const w=d.getDay();if(w===5)d.s
 function nextPayday(now){const t=new Date(now.getFullYear(),now.getMonth(),now.getDate());let p=paydayOf(t.getFullYear(),t.getMonth());
   if(p<t)p=paydayOf(t.getFullYear(),t.getMonth()+1);return {date:p,days:Math.round((p-t)/86400000)}}
 const daysAr=n=>n===1?'يوم واحد':n===2?'يومان':n<=10?n+' أيام':n+' يومًا';
-function renderPay(){const el=$('pay');if(UI.payHide){el.classList.add('hidden');return}
+function renderPay(){renderGlance()}
+function payHTML(){if(UI.payHide)return '';
   const {date,days}=nextPayday(new Date());const ds=date.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn',{weekday:'long',day:'numeric',month:'long'});
-  el.className='pay'+(days===0?' today':'');
-  el.innerHTML=days===0?`<span class="d">🎉</span><div><b>اليوم يوم الراتب</b><small>${ds}</small></div>`
-    :`<span class="d">${days}</span><div><b>${days===1?'يوم واحد — الراتب غدًا':days===2?'يومان على الراتب':(days<=10?'أيام':'يومًا')+' على الراتب'}</b><small>${ds}</small></div>`}
+  const unit=days===1?'يوم':days===2?'يومان':days<=10?'أيام':'يومًا';
+  return `<button class="pd${days===0?' today':''}" data-pay="${esc(ds)}"><span class="cap">${days===0?'الراتب':'الراتب بعد'}</span>
+    <span class="val">${days===0?'اليوم 🎉':days===2?'يومان':days+'<small>'+unit+'</small>'}</span></button>`}
 /* ============ custom sums (e.g. 3 sub-accounts that are really one) ============ */
 const SUMS='مجاميع مخصّصة';
 function sumVal(x,bal){bal=bal||balances();return (x.accs||[]).reduce((a,c)=>a+(bal[c]||0),0)}
-function renderSums(){
-  const L=(S.sums||[]).filter(x=>x.home!==false&&x.accs&&x.accs.length);const el=$('sums');
-  el.classList.toggle('hidden',!L.length);if(!L.length)return;const bal=balances();
-  el.innerHTML=L.map(x=>`<button data-sum="${x.id}"><span>${esc(x.name)}</span><b>${mny(sumVal(x,bal))}</b></button>`).join('');
+function renderSums(){renderGlance()}
+function renderGlance(){
+  const L=(S.sums||[]).filter(x=>x.home!==false&&x.accs&&x.accs.length);const bal=L.length?balances():null;
+  const h=L.map(x=>`<button data-sum="${x.id}"><span class="cap">${esc(x.name)}</span><span class="val">${mny(sumVal(x,bal))}</span></button>`).join('')+payHTML();
+  const el=$('glance');el.innerHTML=h;el.className='glance'+(h?'':' hidden')+' n'+el.children.length;
 }
-$('sums').onclick=e=>{const b=e.target.closest('[data-sum]');if(b)openSum(b.dataset.sum)};
+$('glance').onclick=e=>{const b=e.target.closest('[data-sum],[data-pay]');if(!b)return;if(b.dataset.sum)openSum(b.dataset.sum);else toast('موعد الراتب: '+b.dataset.pay)};
 let EDS=null; // sum being edited
 function openSum(id){
   const x=(S.sums||[]).find(y=>y.id===id);EDS=x?JSON.parse(JSON.stringify(x)):{id:uid(),name:'',accs:[],home:true,isNew:1};drawSum();
