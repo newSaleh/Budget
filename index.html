@@ -187,6 +187,10 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .sheet h2 button{font-size:17px;font-weight:400;color:var(--blue)}
 .grp{font-size:13px;color:var(--sec);margin:18px 16px 6px}
 .tot{font-weight:500}
+.pay{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:14px;padding:9px 14px;margin-top:6px;font-size:14.5px}
+.pay .d{font-family:ui-rounded,"SF Pro Rounded",system-ui,sans-serif;font-size:24px;font-weight:600;color:var(--blue);min-width:30px;text-align:center;font-variant-numeric:tabular-nums}
+.pay small{display:block;color:var(--sec);font-size:12.5px}
+.pay.today .d{color:var(--green)}
 .sums{display:flex;gap:8px;overflow-x:auto;margin-top:6px;padding:2px 0 4px;scrollbar-width:none}.sums::-webkit-scrollbar{display:none}
 .sums button{flex:1 0 auto;min-width:46%;background:var(--card);border-radius:14px;padding:9px 14px;text-align:right}
 .sums button span{display:block;font-size:13px;color:var(--sec);line-height:1.4;white-space:nowrap}
@@ -222,6 +226,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
   </div>
 
   <div class="remind hidden" id="where"><span class="dot" style="background:var(--blue)"></span><div>تفتحه الآن من Safari، وبياناته منفصلة عن أيقونة الشاشة الرئيسية. إن كنت تستخدمه من Safari عمدًا (لزر شاشة القفل) فاضغط «أستخدم Safari».</div><button id="whereOK" style="color:var(--blue);font-weight:600;font-size:14px;padding:6px;white-space:nowrap">أستخدم Safari</button></div>
+  <div class="pay hidden" id="pay"></div>
   <div class="sums hidden" id="sums"></div>
   <div class="remind hidden" id="remind"><span class="dot"></span><div id="remindT"></div><button class="l" id="remindL">لاحقًا</button><button id="remindB">نسخة الآن</button></div>
   <div class="hero" id="hero">
@@ -265,7 +270,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v29';
+const REV=KEY+'.rev',VER='v30';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -500,7 +505,18 @@ $('qn').onclick=e=>{const b=e.target.closest('button');if(!b)return;const n=b.da
     const best=Object.keys(c).sort((a,b)=>c[b]-c[a])[0];if(best)sel=[best]}
   renderAccts();renderFlow();if(!amount())inp.focus()};
 $('note').addEventListener('input',()=>renderQuick());
-function renderAll(){renderAmt();renderAccts();renderList();renderNotes();renderRemind();renderSums()}
+function renderAll(){renderAmt();renderAccts();renderList();renderNotes();renderRemind();renderSums();renderPay()}
+/* ============ payday countdown ============
+   salary = last day of the month; if that is Friday or Saturday → the Thursday before */
+function paydayOf(y,m){const d=new Date(y,m+1,0);const w=d.getDay();if(w===5)d.setDate(d.getDate()-1);else if(w===6)d.setDate(d.getDate()-2);return d}
+function nextPayday(now){const t=new Date(now.getFullYear(),now.getMonth(),now.getDate());let p=paydayOf(t.getFullYear(),t.getMonth());
+  if(p<t)p=paydayOf(t.getFullYear(),t.getMonth()+1);return {date:p,days:Math.round((p-t)/86400000)}}
+const daysAr=n=>n===1?'يوم واحد':n===2?'يومان':n<=10?n+' أيام':n+' يومًا';
+function renderPay(){const el=$('pay');if(UI.payHide){el.classList.add('hidden');return}
+  const {date,days}=nextPayday(new Date());const ds=date.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn',{weekday:'long',day:'numeric',month:'long'});
+  el.className='pay'+(days===0?' today':'');
+  el.innerHTML=days===0?`<span class="d">🎉</span><div><b>اليوم يوم الراتب</b><small>${ds}</small></div>`
+    :`<span class="d">${days}</span><div><b>${days===1?'يوم واحد — الراتب غدًا':days===2?'يومان على الراتب':(days<=10?'أيام':'يومًا')+' على الراتب'}</b><small>${ds}</small></div>`}
 /* ============ custom sums (e.g. 3 sub-accounts that are really one) ============ */
 const SUMS='مجاميع مخصّصة';
 function sumVal(x,bal){bal=bal||balances();return (x.accs||[]).reduce((a,c)=>a+(bal[c]||0),0)}
@@ -597,6 +613,7 @@ $('sheetC').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if
   else if(x==='snap')restoreSnap(b.dataset.d);
   else if(x==='rdays'){S.remindDays=+b.dataset.v;S.snooze=0;persist();renderRemind();openSnaps()}
   else if(x==='look')openLook();
+  else if(x==='paytg'){UI.payHide=!UI.payHide;saveUI();renderPay();b.querySelector('span:last-child').textContent=UI.payHide?'مخفي':'ظاهر'}
   else if(x==='thm'){UI.theme=b.dataset.v;saveUI();openLook()}
   else if(x==='acc2'){UI.accent=b.dataset.v;saveUI();openLook()}
   else if(x==='atot'){setGrand(b.dataset.a,!inGrand(b.dataset.a));persist();openAcc(b.dataset.a)}
@@ -841,7 +858,7 @@ $('sheetC').addEventListener('click',e=>{const r=e.target.closest('[data-x="tx"]
 $('bMenu').onclick=()=>openSheet(`<h2>القائمة<button data-x="close">تم</button></h2>
   <div class="list"><button class="act" data-x="exp">تنزيل ملف Excel (نسخة اليوم)</button><button class="act" data-x="csv">تنزيل CSV</button><button class="act" data-x="imp">استيراد ملف Numbers / Excel / CSV</button></div>
   <div class="foot">آخر نسخة احتياطية: <b>${S.lastExport?fmtDay(S.lastExport):'لا توجد بعد'}</b><br>اسم الملف يحمل تاريخ اليوم، مثل ${'SalehExpenses-'+localISO(new Date()).slice(0,10)+'.xlsx'}<br>بياناتك محفوظة على هذا الجهاز فقط ولا تُرسل لأي مكان. الاستيراد يستبدل البيانات الحالية بمحتوى الملف.</div>
-  <div class="list" style="margin-top:16px"><button class="act" data-x="snaps">النسخ الاحتياطية والتذكير</button><button class="act" data-x="look">المظهر والألوان</button><button class="act" data-x="ord">ترتيب الأوعية</button><button class="act" data-x="archlist">الأوعية المحذوفة${(S.archived||[]).length?` (${S.archived.length})`:''}</button><button class="act" data-x="gnew">＋ مجموعة جديدة</button>${(()=>{try{const x=JSON.parse(localStorage.getItem(KEY+'.beforeImport'));return x?`<button class="act" data-x="unimp">استعادة البيانات كما كانت قبل آخر استيراد (${fmtDay(x.at)})</button>`:''}catch(e){return ''}})()}</div>
+  <div class="list" style="margin-top:16px"><button class="act" data-x="paytg" style="display:flex;justify-content:space-between;color:var(--label)"><span>عداد أيام الراتب</span><span style="color:var(--blue)">${UI.payHide?'مخفي':'ظاهر'}</span></button><button class="act" data-x="snaps">النسخ الاحتياطية والتذكير</button><button class="act" data-x="look">المظهر والألوان</button><button class="act" data-x="ord">ترتيب الأوعية</button><button class="act" data-x="archlist">الأوعية المحذوفة${(S.archived||[]).length?` (${S.archived.length})`:''}</button><button class="act" data-x="gnew">＋ مجموعة جديدة</button>${(()=>{try{const x=JSON.parse(localStorage.getItem(KEY+'.beforeImport'));return x?`<button class="act" data-x="unimp">استعادة البيانات كما كانت قبل آخر استيراد (${fmtDay(x.at)})</button>`:''}catch(e){return ''}})()}</div>
   <div class="foot">الإصدار ${VER}${standalone()?'':' · مفتوح من المتصفح'}</div>
   <div class="list" style="margin-top:16px"><button class="act d" data-x="wipe">مسح كل البيانات من هذا الجهاز</button></div>`);
 
@@ -1244,7 +1261,7 @@ addEventListener('resize',placePill);
 })();
 renderWhen();renderAll();renderRemind();placePill();
 setTimeout(autoSnap,1500); // after the first paint
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSnap()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){autoSnap();renderPay()}});
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)reg.update().catch(()=>{})})}).catch(()=>{});
