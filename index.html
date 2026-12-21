@@ -66,18 +66,17 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .ib svg{width:22px;height:22px}
 
 /* amount hero */
-.hero{position:relative;height:38vh;min-height:220px;max-height:340px;transition:height .25s ease,min-height .25s ease;background:var(--card);border-radius:22px;margin-top:6px;
+.hero{position:relative;height:180px;background:var(--card);border-radius:22px;margin-top:6px;
   display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
 .hero .amt,.big{font-family:ui-rounded,"SF Pro Rounded",system-ui,sans-serif}
 .hero .amt{display:flex;align-items:baseline;gap:6px;direction:ltr;font-variant-numeric:tabular-nums;font-weight:600;letter-spacing:-1px;
-  font-size:clamp(44px,15vw,76px);line-height:1;transition:color .15s}
+  font-size:52px;line-height:1;transition:color .15s}
 .hero .amt.neg{color:var(--red)} .hero .amt.pos{color:var(--green)} .hero .amt.xfer{color:var(--blue)}
 .hero .amt .ph{color:var(--sec);opacity:.5}
 .hero .cur{font-size:18px;color:var(--sec);margin-top:8px}
-.compact .hero{height:150px;min-height:150px}
-.compact .hero .amt{font-size:52px}.compact .hero .cur{margin-top:2px}
 .hero input.real{position:absolute;inset:0;opacity:0;font-size:16px;width:100%;height:100%;border:0;caret-color:transparent;direction:ltr;text-align:right}
-.clr{position:absolute;bottom:12px;left:12px;z-index:2;width:34px;height:34px;border-radius:17px;background:var(--fill);color:var(--sec);font-size:17px;display:grid;place-items:center}
+.clr{position:absolute;bottom:12px;left:12px;z-index:2;width:40px;height:40px;border-radius:20px;background:var(--sec);color:var(--card);font-size:19px;font-weight:700;line-height:1;display:grid;place-items:center;box-shadow:0 1px 4px rgba(0,0,0,.15)}
+.clr:active{transform:scale(.92)}
 .sign{position:absolute;top:12px;left:12px;display:flex;background:var(--fill);border-radius:10px;padding:2px;z-index:2}
 .sign button{width:44px;height:32px;border-radius:8px;font-size:22px;font-weight:600;color:var(--sec)}
 .sign button.on{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.15)}
@@ -266,7 +265,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v27';
+const REV=KEY+'.rev',VER='v28';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -429,8 +428,6 @@ inp.addEventListener('keydown',e=>{toEnd();if(e.key==='Enter'){inp.blur();if(!$(
 function toEnd(){const n=inp.value.length;try{if(inp.selectionStart!==n||inp.selectionEnd!==n)inp.setSelectionRange(n,n)}catch(e){}}
 for(const ev of ['focus','click','touchend','select'])inp.addEventListener(ev,()=>setTimeout(toEnd,0));
 /* while typing, shrink the amount box so vessels stay visible above the keyboard */
-for(const ev of ['focus','input','pointerdown'])inp.addEventListener(ev,()=>document.body.classList.add('compact'));
-inp.addEventListener('blur',()=>setTimeout(()=>{if(!inp.value&&document.activeElement!==inp)document.body.classList.remove('compact')},400));
 document.addEventListener('selectionchange',()=>{if(document.activeElement===inp)toEnd()});
 $('clr').onclick=e=>{e.stopPropagation();inp.value='';renderAmt();validate();inp.focus()};
 $('note').addEventListener('keydown',e=>{if(e.key==='Enter'){$('note').blur();if(!$('save').disabled)save()}});
@@ -456,7 +453,7 @@ function save(){
   S.tx.push(...add);persist();lastBatch={add};
   inp.value='';$('note').value='';when=null;$('whenI').value='';renderWhen();
   sel=[];sign=-1;showAll=false;for(const x of $('sign').children)x.classList.toggle('on',x.dataset.s==='-1');
-  if(navigator.vibrate)navigator.vibrate(10);document.body.classList.remove('compact');
+  if(navigator.vibrate)navigator.vibrate(10);
   renderAll();toast('تم الحفظ ✓',()=>{const ids=new Set(add.map(x=>x.id));S.tx=S.tx.filter(t=>!ids.has(t.id));persist();renderAll()});
 }
 $('save').onclick=save;
