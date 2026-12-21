@@ -259,7 +259,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v25';
+const REV=KEY+'.rev',VER='v26';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -315,8 +315,10 @@ function byUsage(){ // most-used (recent use counts more)
   S.tx.forEach((t,i)=>{score[t.acc]=(score[t.acc]||0)+1+ (i>n-60?3:0)});
   return activeAccounts().sort((a,b)=>(score[b]||0)-(score[a]||0));
 }
+// manual order is kept even while 'auto' is chosen, so switching back restores it
+function isManual(){return S.orderMode?S.orderMode==='manual'&&Array.isArray(S.order):Array.isArray(S.order)}
 function ranked(){ // manual order if set, new accounts appended by usage
-  if(!Array.isArray(S.order))return byUsage();
+  if(!isManual())return byUsage();
   const all=new Set(activeAccounts());const o=S.order.filter(a=>all.has(a));
   return o.concat(byUsage().filter(a=>!o.includes(a)));
 }
@@ -542,8 +544,8 @@ $('sheetC').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if
   else if(x==='exp'){closeSheet();backupNow()}
   else if(x==='csv'){closeSheet();backup(exportCsv)}
   else if(x==='ord')openOrder();
-  else if(x==='omode'){S.order=b.dataset.m==='auto'?null:byUsage();persist();renderAccts();openOrder()}
-  else if(x==='oreset'){S.order=byUsage();persist();renderAccts();openOrder();toast('رُتّبت حسب الأكثر استخدامًا')}
+  else if(x==='omode'){S.orderMode=b.dataset.m==='auto'?'auto':'manual';if(S.orderMode==='manual'&&!Array.isArray(S.order))S.order=byUsage();persist();renderAccts();openOrder()}
+  else if(x==='oreset'){S.order=byUsage();S.orderMode='manual';persist();renderAccts();openOrder();toast('رُتّبت حسب الأكثر استخدامًا')}
   else if(x==='mv'){moveAcc(+b.dataset.i,+b.dataset.d)}
   else if(x==='imp'){closeSheet();$('file').click()}
   else if(x==='acc')openAcc(b.dataset.a);
@@ -961,7 +963,7 @@ $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
       if(fd<cd||res.tx.length<S.tx.length)msg=`⚠️ انتبه: هذا الملف أقدم من بياناتك الحالية!\n\n`+msg+`\n\nلو تابعت ستفقد الحركات الأحدث (يمكنك التراجع من القائمة).`}
     if(!confirm(msg+`\n\nسيتم استبدال بيانات هذا الجهاز بمحتوى الملف. متابعة؟`))return;
     try{if(S.tx.length)localStorage.setItem(KEY+'.beforeImport',JSON.stringify({at:Date.now(),S}))}catch(e){}
-    const r=S.rev;S={tx:res.tx,accounts:[],groups,archived,tot,gtot,colors:S.colors,sums:fileSums||S.sums,remindDays:S.remindDays,lastExport:Date.now(),rev:r};persist();renderAll();toast('تم الاستيراد ✓');
+    const r=S.rev;S={tx:res.tx,accounts:[],groups,archived,tot,gtot,colors:S.colors,sums:fileSums||S.sums,order:S.order,orderMode:S.orderMode,remindDays:S.remindDays,lastExport:Date.now(),rev:r};persist();renderAll();toast('تم الاستيراد ✓');
   }catch(err){alert('تعذّر الاستيراد: '+err.message)}
 };
 function excelDate(v){ // serial -> local ISO
@@ -1191,7 +1193,7 @@ async function restoreSnap(day){
 $('remindB').onclick=()=>backupNow();
 $('bBk').onclick=()=>backupNow();
 function renderEye(){$('bEye').innerHTML=UI.show?EYE_ON:EYE_OFF;$('bEye').setAttribute('aria-label',UI.show?'إخفاء الأرصدة':'إظهار الأرصدة')}
-function toggleEye(){UI.show=!UI.show;saveUI();renderEye();renderAccts();
+function toggleEye(){UI.show=!UI.show;saveUI();renderEye();renderAccts();renderSums();
   const c=$('sheetC');if($('sheet').classList.contains('on')){if(c.querySelector('[data-x=bord]'))$('bBal').onclick();else{const a=c.querySelector('[data-x=gtt],[data-x=restore]');if(a)openAcc(a.dataset.a);else if(c.querySelector('[data-x=archlist-in]'))openArchived()}}}
 $('bEye').onclick=toggleEye;renderEye();
 $('remindL').onclick=()=>{S.snooze=Date.now()+((S.remindDays||7)===1?4*3600000:DAY);persist();renderRemind()};
@@ -1203,14 +1205,14 @@ $('bAccQ').onclick=()=>{const q=$('accQ'),on=q.classList.toggle('hidden');$('bAc
 $('accQ').addEventListener('input',renderAccts);
 $('bOrd').onclick=()=>openOrder();
 function openOrder(){
-  const manual=Array.isArray(S.order);const list=ranked();
+  const manual=isManual();const list=ranked();
   openSheet(`<h2>ترتيب الأوعية<button data-x="close">تم</button></h2>
    <div class="seg" style="margin-top:0"><button data-x="omode" data-m="auto" class="${manual?'':'on'}">تلقائي</button><button data-x="omode" data-m="manual" class="${manual?'on':''}">يدوي</button></div>
    <div class="foot" style="margin-top:0">${manual?'رتّبها بالأسهم كما تحب. الأوعية الجديدة تُضاف في الآخر.':'تلقائي: الأكثر استخدامًا أولًا، ويتحدّث الترتيب مع كل إدخال.'}</div>
    <div class="list ord">${list.map((a,i)=>`<div class="row"><div class="t"><div>${esc(label(a))}</div>${groupOf(a)?`<div class="s">${esc(groupOf(a))}</div>`:''}</div>${manual?`<button class="mv" data-x="mv" data-i="${i}" data-d="-1" ${i?'':'disabled'} aria-label="أعلى">↑</button><button class="mv" data-x="mv" data-i="${i}" data-d="1" ${i<list.length-1?'':'disabled'} aria-label="أسفل">↓</button>`:''}</div>`).join('')}</div>
    ${manual?'<div class="list" style="margin-top:16px"><button class="act" data-x="oreset">إعادة الترتيب حسب الأكثر استخدامًا</button></div>':''}`);
 }
-function moveAcc(i,d){const o=ranked();const j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];S.order=o;persist();renderAccts();
+function moveAcc(i,d){const o=ranked();const j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];S.order=o;S.orderMode='manual';persist();renderAccts();
   const y=$('sheet').scrollTop;openOrder();$('sheet').scrollTop=y}
 /* ============ native feel: sliding segment, swipe-down sheets ============ */
 function placePill(){const sg=$('seg');let p=sg.querySelector('.pill');
