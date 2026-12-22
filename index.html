@@ -275,7 +275,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v32';
+const REV=KEY+'.rev',VER='v33';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -553,6 +553,43 @@ function drawSum(){
    ${x.isNew?'':'<div class="list" style="margin-top:12px"><button class="act d" data-x="sdel">حذف المجموع</button></div>'}`);
   $('sheet').scrollTop=y;$('sName').oninput=e=>{EDS.name=e.target.value};
 }
+/* ============ sweep: zero one or more vessels into another ============
+   each source becomes its own linked transfer pair (editable/deletable like any transfer) */
+let SW=null;
+function drawSweep(){
+  const bal=balances(),used=new Set(),src=SW.src.filter(a=>Math.abs(r2(bal[a]||0))>0);
+  const total=r2(src.reduce((t,a)=>t+(bal[a]||0),0));
+  const row=a=>{const on=SW.src.includes(a),isD=a===SW.dst,v=r2(bal[a]||0);
+    return `<button class="act" data-x="swsrc" data-a="${esc(a)}" ${isD?'disabled':''} style="display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--label);${isD?'opacity:.35':''}">
+      <span style="flex:1;text-align:right">${esc(label(a))}${isD?' <small style="color:var(--sec)">(الوجهة)</small>':''}</span>
+      <span style="color:var(--sec);direction:ltr;font-variant-numeric:tabular-nums">${mny(v)}</span><span class="ck${on?' on':''}">${on?'✓':''}</span></button>`};
+  const sec=(t,L)=>L.length?`<div class="grp">${esc(t)}</div><div class="list">${L.map(row).join('')}</div>`:'';
+  let body='';for(const g of S.groups){const L=g.items.map(i=>i.acc).filter(a=>!isArch(a));L.forEach(a=>used.add(a));body+=sec(g.title,L)}
+  body+=sec('بدون مجموعة',activeAccounts().filter(a=>!used.has(a)));
+  const opts=['<option value="">اختر الحساب…</option>',...ranked().map(a=>`<option value="${esc(a)}"${a===SW.dst?' selected':''}>${esc(label(a))}</option>`)].join('');
+  const y=$('sheet').classList.contains('on')&&$('sheetC').querySelector('#swDst')?$('sheet').scrollTop:0;
+  const ready=SW.dst&&src.length;
+  openSheet(`<h2>تصفير ونقل<span style="display:flex;gap:18px"><button data-x="swback">إلغاء</button><button data-x="swgo" style="font-weight:600${ready?'':';opacity:.35'}">تنفيذ</button></span></h2>
+   <div class="ed"><div class="edl">نقل الأرصدة إلى</div><div class="edrow"><select id="swDst">${opts}</select></div>
+     <div class="edl">المبلغ الذي سيُضاف</div><div class="big" style="margin:0;color:${total<0?'var(--red)':'var(--label)'}">${ready||src.length?mny(total):'—'}</div>
+     <div class="foot" style="margin:4px 2px 0">${src.length?`تصفير ${src.length===1?'حساب واحد':src.length===2?'حسابين':src.length+' حسابات'}${SW.dst?' وإضافة مجموعها إلى «'+esc(label(SW.dst))+'»':''}`:'اختر الحسابات التي تريد تصفيرها من القائمة بالأسفل'}</div></div>
+   <div class="foot">كل حساب يُسجَّل كتحويل مستقل، فيمكنك تعديله أو حذفه لاحقًا. الحساب الذي رصيده صفر يُتجاهل.</div>
+   ${body}`);
+  $('sheet').scrollTop=y;
+  $('swDst').onchange=e=>{SW.dst=e.target.value;SW.src=SW.src.filter(a=>a!==SW.dst);drawSweep()};
+}
+function doSweep(){
+  sync();const bal=balances(),dst=SW.dst;const src=SW.src.filter(a=>a!==dst&&Math.abs(r2(bal[a]||0))>0);
+  if(!dst){alert('اختر الحساب الذي ستُنقل إليه الأرصدة');return}
+  if(!src.length){alert('اختر حسابًا واحدًا على الأقل رصيده ليس صفرًا');return}
+  const total=r2(src.reduce((t,a)=>t+(bal[a]||0),0));
+  if(!confirm(`تصفير ${src.map(label).join('، ')}\nونقل ${fmt(total)} ريال إلى «${label(dst)}»؟`))return;
+  const d=localISO(new Date()),add=[];
+  for(const a of src){const v=r2(bal[a]),g=uid(),n='تصفير ونقل إلى '+label(dst);
+    add.push({id:uid(),d,a:-v,acc:a,n,g},{id:uid(),d,a:v,acc:dst,n:'تصفير ونقل من '+label(a),g})}
+  S.tx.push(...add);persist();closeSheet();renderAll();
+  toast(`نُقل ${fmt(total)} إلى «${label(dst)}» ✓`,()=>{const ids=new Set(add.map(x=>x.id));S.tx=S.tx.filter(t=>!ids.has(t.id));persist();renderAll()});
+}
 function saveSum(){
   const x=EDS;x.name=($('sName').value||'').trim();
   if(!x.name){alert('اكتب اسمًا للمجموع');return $('sName').focus()}
@@ -597,6 +634,10 @@ $('sheetC').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if
   else if(x==='totsel')openTotals();
   else if(x==='sum')openSum(b.dataset.id);
   else if(x==='snew')openSum('');
+  else if(x==='sweep'){SW={src:[],dst:'',back:!!$('sheetC').querySelector('[data-x=bord]')};drawSweep()}
+  else if(x==='swsrc'){const a=b.dataset.a;if(a===SW.dst)return;const i=SW.src.indexOf(a);if(i>=0)SW.src.splice(i,1);else SW.src.push(a);drawSweep()}
+  else if(x==='swgo')doSweep();
+  else if(x==='swback'){if(SW&&SW.back)$('bBal').onclick();else closeSheet()}
   else if(x==='stg'){const a=b.dataset.a,L=EDS.accs;const i=L.indexOf(a);if(i>=0)L.splice(i,1);else L.push(a);drawSum()}
   else if(x==='shome'){EDS.home=EDS.home===false;drawSum()}
   else if(x==='ssave')saveSum();
@@ -693,7 +734,8 @@ $('bBal').onclick=()=>{
   else h+=`<div class="list" style="background:transparent"><div class="row" data-x="totsel" style="padding:4px"><div class="t"><div class="grp" style="margin:0">إجمالي الأصول</div><div class="big" style="margin:0">${mny(grand)}</div></div><div style="color:var(--blue);font-size:14px;text-align:left">${nx?`${nx} خارج الإجمالي`:'كل الحسابات'}<br>اختيار ‹</div></div></div>`;
   if(!E){const SL=S.sums||[];
     h+=`<div class="grp">${SUMS}</div><div class="list">${SL.map(x=>`<div class="row" data-x="sum" data-id="${x.id}"><div class="t"><div>${esc(x.name)}</div><div class="s">${x.accs.map(label).map(esc).join(' + ')}</div></div><div class="v tot">${mny(sumVal(x,bal))}</div></div>`).join('')}
-      <button class="act" data-x="snew">＋ مجموع جديد</button></div>`}
+      <button class="act" data-x="snew">＋ مجموع جديد</button></div>
+    <div class="list" style="margin-top:16px"><button class="act" data-x="sweep">تصفير ونقل أرصدة…</button></div>`}
   h+=body;openSheet(h);$('sheet').scrollTop=y;
 };
 function moveBalItem(acc,gi,d){
@@ -865,6 +907,7 @@ $('sheetC').addEventListener('click',e=>{const r=e.target.closest('[data-x="tx"]
 $('bMenu').onclick=()=>openSheet(`<h2>القائمة<button data-x="close">تم</button></h2>
   <div class="list"><button class="act" data-x="exp">تنزيل ملف Excel (نسخة اليوم)</button><button class="act" data-x="csv">تنزيل CSV</button><button class="act" data-x="imp">استيراد ملف Numbers / Excel / CSV</button></div>
   <div class="foot">آخر نسخة احتياطية: <b>${S.lastExport?fmtDay(S.lastExport):'لا توجد بعد'}</b><br>اسم الملف يحمل تاريخ اليوم، مثل ${'SalehExpenses-'+localISO(new Date()).slice(0,10)+'.xlsx'}<br>بياناتك محفوظة على هذا الجهاز فقط ولا تُرسل لأي مكان. الاستيراد يستبدل البيانات الحالية بمحتوى الملف.</div>
+  <div class="list" style="margin-top:16px"><button class="act" data-x="sweep">تصفير ونقل أرصدة…</button></div>
   <div class="list" style="margin-top:16px"><button class="act" data-x="paytg" style="display:flex;justify-content:space-between;color:var(--label)"><span>عداد أيام الراتب</span><span style="color:var(--blue)">${UI.payHide?'مخفي':'ظاهر'}</span></button><button class="act" data-x="snaps">النسخ الاحتياطية والتذكير</button><button class="act" data-x="look">المظهر والألوان</button><button class="act" data-x="ord">ترتيب الأوعية</button><button class="act" data-x="archlist">الأوعية المحذوفة${(S.archived||[]).length?` (${S.archived.length})`:''}</button><button class="act" data-x="gnew">＋ مجموعة جديدة</button>${(()=>{try{const x=JSON.parse(localStorage.getItem(KEY+'.beforeImport'));return x?`<button class="act" data-x="unimp">استعادة البيانات كما كانت قبل آخر استيراد (${fmtDay(x.at)})</button>`:''}catch(e){return ''}})()}</div>
   <div class="foot">الإصدار ${VER}${standalone()?'':' · مفتوح من المتصفح'}</div>
   <div class="list" style="margin-top:16px"><button class="act d" data-x="wipe">مسح كل البيانات من هذا الجهاز</button></div>`);
