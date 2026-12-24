@@ -134,6 +134,9 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .ac.sel{background:var(--blue);color:#fff}.ac.sel small{color:rgba(255,255,255,.8)}
 .ac.sel.minus{background:var(--red)} .ac.sel.plus{background:var(--green)}
 .ac .tag{position:absolute;top:-7px;left:-5px;font-size:11px;font-weight:700;background:var(--label);color:var(--bg);border-radius:8px;padding:1px 6px}
+.pick{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:48px;border-radius:10px;background:var(--fill);padding:9px 12px;text-align:right;line-height:1.6;font-size:16px}
+.pick .chev{color:var(--sec);font-size:22px;line-height:1}
+.pick:active{opacity:.6}
 .stp{display:flex;align-items:center;background:var(--fill);border-radius:9px;flex:none}
 .stp button{width:40px;height:32px;font-size:20px;color:var(--blue)}.stp button:disabled{opacity:.3}
 .stp b{min-width:28px;text-align:center;font-weight:500;font-variant-numeric:tabular-nums}
@@ -275,7 +278,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v33';
+const REV=KEY+'.rev',VER='v34';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -566,17 +569,33 @@ function drawSweep(){
   const sec=(t,L)=>L.length?`<div class="grp">${esc(t)}</div><div class="list">${L.map(row).join('')}</div>`:'';
   let body='';for(const g of S.groups){const L=g.items.map(i=>i.acc).filter(a=>!isArch(a));L.forEach(a=>used.add(a));body+=sec(g.title,L)}
   body+=sec('بدون مجموعة',activeAccounts().filter(a=>!used.has(a)));
-  const opts=['<option value="">اختر الحساب…</option>',...ranked().map(a=>`<option value="${esc(a)}"${a===SW.dst?' selected':''}>${esc(label(a))}</option>`)].join('');
   const y=$('sheet').classList.contains('on')&&$('sheetC').querySelector('#swDst')?$('sheet').scrollTop:0;
   const ready=SW.dst&&src.length;
   openSheet(`<h2>تصفير ونقل<span style="display:flex;gap:18px"><button data-x="swback">إلغاء</button><button data-x="swgo" style="font-weight:600${ready?'':';opacity:.35'}">تنفيذ</button></span></h2>
-   <div class="ed"><div class="edl">نقل الأرصدة إلى</div><div class="edrow"><select id="swDst">${opts}</select></div>
+   <div class="ed"><div class="edl">نقل الأرصدة إلى</div><button class="pick" data-x="swpick" id="swDst">${SW.dst?`<span>${esc(label(SW.dst))}</span>`:'<span style="color:var(--sec)">اختر الحساب أو ابحث عنه</span>'}<span class="chev">‹</span></button>
      <div class="edl">المبلغ الذي سيُضاف</div><div class="big" style="margin:0;color:${total<0?'var(--red)':'var(--label)'}">${ready||src.length?mny(total):'—'}</div>
      <div class="foot" style="margin:4px 2px 0">${src.length?`تصفير ${src.length===1?'حساب واحد':src.length===2?'حسابين':src.length+' حسابات'}${SW.dst?' وإضافة مجموعها إلى «'+esc(label(SW.dst))+'»':''}`:'اختر الحسابات التي تريد تصفيرها من القائمة بالأسفل'}</div></div>
    <div class="foot">كل حساب يُسجَّل كتحويل مستقل، فيمكنك تعديله أو حذفه لاحقًا. الحساب الذي رصيده صفر يُتجاهل.</div>
-   ${body}`);
+   <div class="grp">الحسابات التي ستُصفَّر</div>
+   <input class="aq" id="sq" type="search" placeholder="ابحث عن حساب لتصفيره" autocomplete="off" enterkeyhint="search" style="background:var(--card)" value="${esc(SW.q||'')}">
+   <div id="swl">${body}</div>`);
   $('sheet').scrollTop=y;
-  $('swDst').onchange=e=>{SW.dst=e.target.value;SW.src=SW.src.filter(a=>a!==SW.dst);drawSweep()};
+  const flt=()=>{const q=norm((SW.q=$('sq').value).trim());const box=$('swl');
+    box.querySelectorAll('[data-x=swsrc]').forEach(r=>{const a=r.dataset.a;r.style.display=!q||norm(a).includes(q)||norm(label(a)).includes(q)||norm(groupOf(a)).includes(q)?'':'none'});
+    box.querySelectorAll('.list').forEach(l=>{const vis=[...l.children].some(c=>c.style.display!=='none');l.style.display=vis?'':'none';if(l.previousElementSibling)l.previousElementSibling.style.display=vis?'':'none'})};
+  $('sq').oninput=flt;flt();
+}
+function drawDstPicker(){ // destination chooser with live search, like an iOS picker
+  const bal=balances();
+  openSheet(`<h2>الحساب الوجهة<button data-x="swback2">رجوع</button></h2>
+   <input class="aq" id="dq" type="search" placeholder="ابحث عن الحساب بالاسم" autocomplete="off" enterkeyhint="search" style="background:var(--card)">
+   <div class="list" id="dl"></div>`);
+  const run=()=>{const q=norm($('dq').value.trim());
+    const L=ranked().filter(a=>!q||norm(a).includes(q)||norm(label(a)).includes(q)||norm(groupOf(a)).includes(q));
+    $('dl').innerHTML=L.map(a=>`<button class="act" data-x="swset" data-a="${esc(a)}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--label)">
+      <span style="flex:1;text-align:right">${esc(label(a))}${groupOf(a)?`<small style="display:block;color:var(--sec);font-size:12.5px">${esc(groupOf(a))}</small>`:''}</span>
+      <span style="color:var(--sec);direction:ltr;font-variant-numeric:tabular-nums">${mny(bal[a]||0)}</span>${a===SW.dst?'<span style="color:var(--blue);font-weight:600">✓</span>':''}</button>`).join('')||'<div class="empty">لا يوجد حساب بهذا الاسم</div>'};
+  $('dq').oninput=run;run();setTimeout(()=>$('dq').focus(),350);
 }
 function doSweep(){
   sync();const bal=balances(),dst=SW.dst;const src=SW.src.filter(a=>a!==dst&&Math.abs(r2(bal[a]||0))>0);
@@ -637,6 +656,9 @@ $('sheetC').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if
   else if(x==='sweep'){SW={src:[],dst:'',back:!!$('sheetC').querySelector('[data-x=bord]')};drawSweep()}
   else if(x==='swsrc'){const a=b.dataset.a;if(a===SW.dst)return;const i=SW.src.indexOf(a);if(i>=0)SW.src.splice(i,1);else SW.src.push(a);drawSweep()}
   else if(x==='swgo')doSweep();
+  else if(x==='swpick')drawDstPicker();
+  else if(x==='swset'){SW.dst=b.dataset.a;SW.src=SW.src.filter(a=>a!==SW.dst);drawSweep()}
+  else if(x==='swback2')drawSweep();
   else if(x==='swback'){if(SW&&SW.back)$('bBal').onclick();else closeSheet()}
   else if(x==='stg'){const a=b.dataset.a,L=EDS.accs;const i=L.indexOf(a);if(i>=0)L.splice(i,1);else L.push(a);drawSum()}
   else if(x==='shome'){EDS.home=EDS.home===false;drawSum()}
