@@ -278,7 +278,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v34';
+const REV=KEY+'.rev',VER='v35';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -625,6 +625,7 @@ $('sheetC').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if
   if(x==='close')closeSheet();
   else if(x==='del')del(b.dataset.id);
   else if(x==='edit')editTx(b.dataset.id);
+  else if(x==='rev')reverseTx(b.dataset.id);
   else if(x==='esave')saveEdit(b.dataset.id);
   else if(x==='txback')openTx(b.dataset.id);
   else if(x==='exp'){closeSheet();backupNow()}
@@ -695,7 +696,18 @@ function openTx(id){
   const pair=t.g?S.tx.filter(x=>x.g===t.g):[t];
   openSheet(`<h2>الحركة<button data-x="close">تم</button></h2><div class="list">${pair.map(x=>rowHTML(x).replace('class="row"','class="row" style="pointer-events:none"')).join('')}</div>
   ${pair.length>1?'<div class="foot">هذه حركة مرتبطة (تحويل/حسابان معًا) وسيُحذف طرفاها معًا.</div>':''}
-  <div class="list" style="margin-top:16px"><button class="act" data-x="edit" data-id="${id}">تعديل${pair.length>1?' الحركتين':' الحركة'}</button><button class="act d" data-x="del" data-id="${id}">حذف${pair.length>1?' الحركتين':' الحركة'}</button></div>`);
+  <div class="list" style="margin-top:16px"><button class="act" data-x="rev" data-id="${id}">إنشاء عملية عكسية</button><button class="act" data-x="edit" data-id="${id}">تعديل${pair.length>1?' الحركتين':' الحركة'}</button><button class="act d" data-x="del" data-id="${id}">حذف${pair.length>1?' الحركتين':' الحركة'}</button></div>`);
+}
+/* reverse: a NEW transaction (or linked pair) with the amounts negated; the original stays */
+function reverseTx(id){
+  sync();const t=S.tx.find(x=>x.id===id);if(!t)return;
+  const legs=t.g?S.tx.filter(x=>x.g===t.g):[t];
+  const desc=legs.map(x=>`${label(x.acc)}: ${x.a>0?'−':'+'}${fmt(Math.abs(x.a))}`).join('\n');
+  if(!confirm('إنشاء عملية عكسية بتاريخ الآن؟\n\n'+desc))return;
+  const d=localISO(new Date()),g=legs.length>1?uid():undefined,base=(t.n||'').replace(/^عكس: /,'');
+  const add=legs.map(x=>({id:uid(),d,a:r2(-x.a),acc:x.acc,n:/^عكس: /.test(x.n||'')?x.n.slice(5):'عكس: '+(x.n||base||label(x.acc)),...(g?{g}:{})}));
+  S.tx.push(...add);persist();closeSheet();renderAll();
+  toast('أُنشئت العملية العكسية ✓',()=>{const ids=new Set(add.map(x=>x.id));S.tx=S.tx.filter(y=>!ids.has(y.id));persist();renderAll()});
 }
 /* edit transaction (and its linked leg) */
 function editTx(id){
