@@ -278,7 +278,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 "use strict";
 /* ============ storage ============ */
 const KEY='budget.v1';
-const REV=KEY+'.rev',VER='v35';
+const REV=KEY+'.rev',VER='v36';
 let S=load();
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tx)){s.rev=+localStorage.getItem(REV)||s.rev||0;return s}}catch(e){}
@@ -516,9 +516,26 @@ $('note').addEventListener('input',()=>renderQuick());
 function renderAll(){renderAmt();renderAccts();renderList();renderNotes();renderRemind();renderSums();renderPay()}
 /* ============ payday countdown ============
    salary = last day of the month; if that is Friday or Saturday → the Thursday before */
-function paydayOf(y,m){const d=new Date(y,m+1,0);const w=d.getDay();if(w===5)d.setDate(d.getDate()-1);else if(w===6)d.setDate(d.getDate()-2);return d}
-function nextPayday(now){const t=new Date(now.getFullYear(),now.getMonth(),now.getDate());let p=paydayOf(t.getFullYear(),t.getMonth());
-  if(p<t)p=paydayOf(t.getFullYear(),t.getMonth()+1);return {date:p,days:Math.round((p-t)/86400000)}}
+const monthKey=(y,m)=>{const d=new Date(y,m,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)};
+function autoPayday(y,m){const d=new Date(y,m+1,0);const w=d.getDay();if(w===5)d.setDate(d.getDate()-1);else if(w===6)d.setDate(d.getDate()-2);return d}
+function paydayOf(y,m){const o=S.payOv&&S.payOv[monthKey(y,m)];if(o){const [Y,M,D]=o.split('-').map(Number);return new Date(Y,M-1,D)}return autoPayday(y,m)}
+// nearest payday not yet passed; also looks at last month's, in case it was moved into this month
+function nextPayday(now){const t=new Date(now.getFullYear(),now.getMonth(),now.getDate()),y=t.getFullYear(),m=t.getMonth();
+  for(const k of [-1,0,1,2]){const p=paydayOf(y,m+k);if(p>=t)return {date:p,days:Math.round((p-t)/86400000),y,m:m+k}}}
+function openPay(){
+  const {date,y,m}=nextPayday(new Date()),key=monthKey(y,m),auto=autoPayday(y,m),ov=S.payOv&&S.payOv[key];
+  const fd=d=>d.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn',{weekday:'long',day:'numeric',month:'long'});
+  const mname=new Date(y,m,1).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn',{month:'long',year:'numeric'});
+  const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+  openSheet(`<h2>موعد الراتب<button data-x="close">تم</button></h2>
+   <div class="ed"><div class="edl">راتب ${mname}</div>
+    <div class="edrow"><input id="payD" type="date" value="${iso(date)}"></div>
+    <div class="foot" style="margin:6px 2px 0">${ov?'معدَّل يدويًا لهذا الشهر فقط. الموعد التلقائي: '+fd(auto):'الموعد التلقائي: آخر يوم في الشهر، والجمعة والسبت يصبحان الخميس.'}</div></div>
+   ${ov?'<div class="list" style="margin-top:12px"><button class="act" data-x="payreset" data-k="'+key+'">إرجاع للموعد التلقائي ('+fd(auto)+')</button></div>':''}
+   <div class="foot">إذا تقدّم الراتب أو تأخّر هذا الشهر غيّر التاريخ هنا، والأشهر التالية تبقى على الموعد التلقائي.</div>`);
+  $('payD').onchange=e=>{const v=e.target.value;if(!v)return;S.payOv=S.payOv||{};
+    if(v===iso(auto))delete S.payOv[key];else S.payOv[key]=v;persist();renderGlance();openPay();toast('حُدّث موعد الراتب ✓')};
+}
 const daysAr=n=>n===1?'يوم واحد':n===2?'يومان':n<=10?n+' أيام':n+' يومًا';
 function renderPay(){renderGlance()}
 function payHTML(){if(UI.payHide)return '';
@@ -535,7 +552,7 @@ function renderGlance(){
   const h=L.map(x=>`<button data-sum="${x.id}"><span class="cap">${esc(x.name)}</span><span class="val">${mny(sumVal(x,bal))}</span></button>`).join('')+payHTML();
   const el=$('glance');el.innerHTML=h;el.className='glance'+(h?'':' hidden')+' n'+el.children.length;
 }
-$('glance').onclick=e=>{const b=e.target.closest('[data-sum],[data-pay]');if(!b)return;if(b.dataset.sum)openSum(b.dataset.sum);else toast('موعد الراتب: '+b.dataset.pay)};
+$('glance').onclick=e=>{const b=e.target.closest('[data-sum],[data-pay]');if(!b)return;if(b.dataset.sum)openSum(b.dataset.sum);else openPay()};
 let EDS=null; // sum being edited
 function openSum(id){
   const x=(S.sums||[]).find(y=>y.id===id);EDS=x?JSON.parse(JSON.stringify(x)):{id:uid(),name:'',accs:[],home:true,isNew:1};drawSum();
@@ -684,6 +701,7 @@ $('sheetC').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if
   else if(x==='snap')restoreSnap(b.dataset.d);
   else if(x==='rdays'){S.remindDays=+b.dataset.v;S.snooze=0;persist();renderRemind();openSnaps()}
   else if(x==='look')openLook();
+  else if(x==='payreset'){if(S.payOv)delete S.payOv[b.dataset.k];persist();renderGlance();openPay()}
   else if(x==='paytg'){UI.payHide=!UI.payHide;saveUI();renderPay();b.querySelector('span:last-child').textContent=UI.payHide?'مخفي':'ظاهر'}
   else if(x==='thm'){UI.theme=b.dataset.v;saveUI();openLook()}
   else if(x==='acc2'){UI.accent=b.dataset.v;saveUI();openLook()}
@@ -1072,7 +1090,7 @@ $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
       if(fd<cd||res.tx.length<S.tx.length)msg=`⚠️ انتبه: هذا الملف أقدم من بياناتك الحالية!\n\n`+msg+`\n\nلو تابعت ستفقد الحركات الأحدث (يمكنك التراجع من القائمة).`}
     if(!confirm(msg+`\n\nسيتم استبدال بيانات هذا الجهاز بمحتوى الملف. متابعة؟`))return;
     try{if(S.tx.length)localStorage.setItem(KEY+'.beforeImport',JSON.stringify({at:Date.now(),S}))}catch(e){}
-    const r=S.rev;S={tx:res.tx,accounts:[],groups,archived,tot,gtot,colors:S.colors,sums:fileSums||S.sums,order:S.order,orderMode:S.orderMode,remindDays:S.remindDays,lastExport:Date.now(),rev:r};persist();renderAll();toast('تم الاستيراد ✓');
+    const r=S.rev;S={tx:res.tx,accounts:[],groups,archived,tot,gtot,colors:S.colors,sums:fileSums||S.sums,order:S.order,orderMode:S.orderMode,payOv:S.payOv,remindDays:S.remindDays,lastExport:Date.now(),rev:r};persist();renderAll();toast('تم الاستيراد ✓');
   }catch(err){alert('تعذّر الاستيراد: '+err.message)}
 };
 function excelDate(v){ // serial -> local ISO
